@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Bravo | ATLAS Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css"/>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="https://s3.tradingview.com/tv.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <!-- ═══════════════ SIDEBAR ═══════════════ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">
+        <span class="brand-icon">⚡</span>
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">AI Bravo</span>
+        <span class="brand-sub">ATLAS Terminal</span>
+      </div>
+    </div>
+
+    <!-- Agent Status -->
+    <div class="agent-card" id="agent-card">
+      <div class="agent-dot" id="agent-dot"></div>
+      <div class="agent-info">
+        <span class="agent-label">Agent Status</span>
+        <span class="agent-value" id="agent-status-text">Initializing…</span>
+      </div>
+      <div class="cycle-badge" id="cycle-badge">C0</div>
+    </div>
+
+    <!-- MT5 Connection Status -->
+    <div class="connection-card" id="mt5-card">
+      <div class="conn-icon" id="mt5-icon">🔴</div>
+      <div class="conn-info">
+        <span class="conn-label">MT5 Bridge</span>
+        <span class="conn-value" id="mt5-status">Waiting for EA…</span>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="control-section">
+      <button id="btn-start" class="ctrl-btn start-btn" onclick="controlAgent('START')">
+        <span class="btn-icon">▶</span> Start Agent
+      </button>
+      <button id="btn-stop" class="ctrl-btn stop-btn" onclick="controlAgent('STOP')">
+        <span class="btn-icon">⏹</span> Stop Agent
+      </button>
+      <button class="ctrl-btn close-btn" onclick="closeAll()">
+        <span class="btn-icon">✕</span> Close All Positions
+      </button>
+    </div>
+
+    <!-- Symbol Picker -->
+    <div class="symbol-picker">
+      <label class="picker-label">Chart Symbol</label>
+      <select id="chart-symbol" onchange="switchSymbol(this.value)">
+        <option value="FX:EURUSD">EURUSD</option>
+        <option value="FX:GBPUSD">GBPUSD</option>
+        <option value="TVC:GOLD">XAUUSD (Gold)</option>
+        <option value="DJ:DJI">US30</option>
+        <option value="BINANCE:BTCUSDT">BTCUSDT</option>
+        <option value="BINANCE:ETHUSDT">ETHUSDT</option>
+        <option value="FX:USDJPY">USDJPY</option>
+      </select>
+    </div>
+
+    <!-- Latency Panel -->
+    <div class="latency-panel">
+      <div class="latency-title">⚡ Latency</div>
+      <div class="latency-row">
+        <span>Data Ingest</span>
+        <span id="lat-data" class="lat-val">—</span>
+      </div>
+      <div class="latency-row">
+        <span>Signal Gen</span>
+        <span id="lat-signal" class="lat-val">—</span>
+      </div>
+      <div class="latency-row">
+        <span>Execution</span>
+        <span id="lat-exec" class="lat-val">—</span>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <span id="last-update">Last update: —</span>
+    </div>
+  </aside>
+
+  <!-- ═══════════════ MAIN AREA ═══════════════ -->
+  <main class="main">
+
+    <!-- ── HEADER STATS ── -->
+    <header class="stats-header">
+      <div class="stat-card">
+        <div class="stat-icon">💰</div>
+        <div class="stat-body">
+          <span class="stat-label">Balance</span>
+          <span class="stat-value" id="hdr-balance">$0.00</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📊</div>
+        <div class="stat-body">
+          <span class="stat-label">Equity</span>
+          <span class="stat-value" id="hdr-equity">$0.00</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📈</div>
+        <div class="stat-body">
+          <span class="stat-label">Daily P&L</span>
+          <span class="stat-value" id="hdr-pnl">+$0.00</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🛡</div>
+        <div class="stat-body">
+          <span class="stat-label">Risk Status</span>
+          <span class="stat-value" id="hdr-risk">✅ SAFE</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📉</div>
+        <div class="stat-body">
+          <span class="stat-label">Drawdown</span>
+          <span class="stat-value" id="hdr-dd">0.00%</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── CONTENT GRID ── -->
+    <div class="content-grid">
+
+      <!-- CHART -->
+      <section class="panel chart-panel">
+        <div class="panel-header">
+          <span class="panel-title">📊 Market Chart</span>
+        </div>
+        <div id="tv_chart_container"></div>
+      </section>
+
+      <!-- RISK GAUGES -->
+      <section class="panel gauge-panel">
+        <div class="panel-header">
+          <span class="panel-title">🏆 FundedNext Risk</span>
+        </div>
+        <div class="gauges">
+          <div class="gauge-group">
+            <div class="gauge-label">Daily Loss <span id="g-daily-pct">0.00%</span> / 5%</div>
+            <div class="gauge-track">
+              <div class="gauge-bar daily-bar" id="gauge-daily"></div>
+            </div>
+            <div class="gauge-remaining" id="g-daily-rem">$0.00 remaining</div>
+          </div>
+          <div class="gauge-group">
+            <div class="gauge-label">Max Drawdown <span id="g-dd-pct">0.00%</span> / 10%</div>
+            <div class="gauge-track">
+              <div class="gauge-bar dd-bar" id="gauge-dd"></div>
+            </div>
+            <div class="gauge-remaining" id="g-dd-rem">$0.00 buffer</div>
+          </div>
+          <div class="gauge-group">
+            <div class="gauge-label">Trades Today</div>
+            <div class="trade-counter">
+              <span id="g-trades">0</span>
+              <span class="counter-max">/ 50 max</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- MT5 Bridge Setup Guide -->
+        <div class="bridge-guide" id="bridge-guide">
+          <div class="guide-title">⚠️ MT5 Bridge Not Connected</div>
+          <ol class="guide-steps">
+            <li>Open MetaTrader 5 terminal</li>
+            <li>Go to <strong>Tools → Options → Expert Advisors</strong></li>
+            <li>Enable <strong>Allow WebRequests</strong> for <code>http://localhost:8080</code></li>
+            <li>Copy <code>AI_Bravo_Mac_Bridge.mq5</code> to your MT5 Experts folder</li>
+            <li>Compile & attach the EA to any chart</li>
+            <li>Live data will appear here automatically</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- POSITIONS TABLE -->
+      <section class="panel positions-panel">
+        <div class="panel-header">
+          <span class="panel-title">📋 Live Positions</span>
+          <span class="position-count" id="pos-count">0 open</span>
+        </div>
+        <div class="table-wrap">
+          <table id="pos-table">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Direction</th>
+                <th>Lots</th>
+                <th>Open Price</th>
+                <th>Current</th>
+                <th>P&L</th>
+                <th>SL / TP</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="pos-tbody">
+              <tr class="empty-row">
+                <td colspan="8">No open positions — AI is hunting the market 🎯</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ACTIVITY FEED -->
+      <section class="panel activity-panel">
+        <div class="panel-header">
+          <span class="panel-title">⚡ Activity Log</span>
+          <button class="clear-btn" onclick="clearActivity()">Clear</button>
+        </div>
+        <ul id="activity-list"></ul>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<!-- Toast Container -->
+<div id="toast-container"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

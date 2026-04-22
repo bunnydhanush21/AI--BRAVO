@@ -1,0 +1,19 @@
+hyperliquid-python-sdk
+# MetaTrader5 (Windows only, requires specialized setup on Mac)
+# MetaTrader5
+anthropic
+openai
+google-genai
+python-dotenv
+aiohttp
+requests
+pandas
+numpy
+scikit-learn
+joblib
+eth-account
+websocket-client
+Flask
+Flask-SocketIO
+eventlet
+numba
