@@ -9,9 +9,11 @@
 #property strict
 
 //--- Input parameters
-input string ServerUrl       = "http://localhost:8080/update";
-input int    PollIntervalMS  = 500;
+input string ServerHost      = "127.0.0.1";
+input int    ServerPort      = 8081;
+input int    PollIntervalMS  = 50;    // Ultra-low latency 50ms polling
 input int    CandleCount     = 120;   // How many M5 bars to send on each tick
+input string WatchedSymbols  = "EURUSD,GBPUSD,XAUUSD,US30";  // Always send data for these
 
 //+------------------------------------------------------------------+
 //| Initialization                                                    |
@@ -19,7 +21,7 @@ input int    CandleCount     = 120;   // How many M5 bars to send on each tick
 int OnInit()
 {
    EventSetMillisecondTimer(PollIntervalMS);
-   Print("🚀 AI Bravo Mac Bridge v2.00 started. Server: ", ServerUrl);
+   Print("🚀 AI Bravo Mac HTTP Bridge v3.00 started. Target: http://", ServerHost, ":5000/api/bridge");
    return(INIT_SUCCEEDED);
 }
 
@@ -39,16 +41,14 @@ void OnTimer()
 //+------------------------------------------------------------------+
 void SendUpdate()
 {
-   char   data[], result[];
-   string result_headers;
-
+   uchar data[];
    // ── 1. Account ──────────────────────────────────────────────────
    string json = "{";
    json += "\"account\":{";
    json += "\"balance\":"  + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2) + ",";
    json += "\"equity\":"   + DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),  2) + ",";
    json += "\"margin\":"   + DoubleToString(AccountInfoDouble(ACCOUNT_MARGIN),  2) + ",";
-   json += "\"freemargin\":" + DoubleToString(AccountInfoDouble(ACCOUNT_FREEMARGIN), 2) + ",";
+   json += "\"freemargin\":" + DoubleToString(AccountInfoDouble(ACCOUNT_MARGIN_FREE), 2) + ",";
    json += "\"currency\":\"" + AccountInfoString(ACCOUNT_CURRENCY) + "\",";
    json += "\"name\":\""     + AccountInfoString(ACCOUNT_NAME)     + "\",";
    json += "\"server\":\""   + AccountInfoString(ACCOUNT_SERVER)   + "\"";
@@ -75,30 +75,29 @@ void SendUpdate()
    }
    json += "],";
 
-   // ── 3. Last-tick prices for all open symbols ─────────────────────
-   json += "\"ticks\":[";
-   bool first_tick = true;
-   for(int i = 0; i < PositionsTotal(); i++)
-   {
-      ulong ticket = PositionGetTicket(i);
-      if(!PositionSelectByTicket(ticket)) continue;
-      string sym = PositionGetString(POSITION_SYMBOL);
-      MqlTick last_tick;
-      if(!SymbolInfoTick(sym, last_tick)) continue;
-      if(!first_tick) json += ",";
-      first_tick = false;
-      json += "{";
-      json += "\"symbol\":\"" + sym + "\",";
-      json += "\"bid\":"  + DoubleToString(last_tick.bid, 5) + ",";
-      json += "\"ask\":"  + DoubleToString(last_tick.ask, 5);
-      json += "}";
-   }
-   json += "],";
-
-   // ── 4. M5 Candle history for watched symbols ──────────────────────
-   // Collect unique symbols from open positions
+   // ── 3. Build combined symbol list (watched + positions) ────────────
    string symbols[];
    int    sym_count = 0;
+
+   // Add watched symbols first
+   string watched_arr[];
+   int nw = StringSplit(WatchedSymbols, ',', watched_arr);
+   for(int w = 0; w < nw; w++)
+   {
+      string ws = watched_arr[w];
+      StringTrimLeft(ws); StringTrimRight(ws);
+      if(StringLen(ws) == 0) continue;
+      bool found = false;
+      for(int j = 0; j < sym_count; j++)
+         if(symbols[j] == ws) { found = true; break; }
+      if(!found)
+      {
+         ArrayResize(symbols, sym_count + 1);
+         symbols[sym_count++] = ws;
+      }
+   }
+
+   // Add symbols from open positions
    for(int i = 0; i < PositionsTotal(); i++)
    {
       ulong ticket = PositionGetTicket(i);
@@ -114,6 +113,24 @@ void SendUpdate()
       }
    }
 
+   // ── 4. Last-tick prices for all symbols ───────────────────────────
+   json += "\"ticks\":[";
+   bool first_tick = true;
+   for(int i = 0; i < sym_count; i++)
+   {
+      MqlTick last_tick;
+      if(!SymbolInfoTick(symbols[i], last_tick)) continue;
+      if(!first_tick) json += ",";
+      first_tick = false;
+      json += "{";
+      json += "\"symbol\":\"" + symbols[i] + "\",";
+      json += "\"bid\":"  + DoubleToString(last_tick.bid, 5) + ",";
+      json += "\"ask\":"  + DoubleToString(last_tick.ask, 5);
+      json += "}";
+   }
+   json += "],";
+
+   // ── 5. M5 Candle history for all symbols ──────────────────────────
    json += "\"candles\":{";
    for(int s = 0; s < sym_count; s++)
    {
@@ -139,26 +156,25 @@ void SendUpdate()
    }
    json += "}";   // end candles
 
-   json += "}";   // end root
+   json += "}\n";   // end root + newline for TCP framing
 
-   // ── 5. POST to Python ─────────────────────────────────────────────
-   StringToCharArray(json, data, 0, WHOLE_ARRAY, CP_UTF8);
-   ResetLastError();
-   int res = WebRequest("POST", ServerUrl, NULL, 2000, data, result, result_headers);
-
-   if(res == -1)
-   {
-      int err = GetLastError();
-      Print("❌ Bridge Error: WebRequest failed. Code=", err);
-      if(err == 4060)
-         Print("👉 Tip: Add 'http://localhost' to 'Allow WebRequest' in MT5 Options > Expert Advisors");
-      return;
+   // ── 5. Send via WebRequest ──────────────────────────────────────
+   char post_data[], result[];
+   string result_headers;
+   StringToCharArray(json, post_data, 0, StringLen(json), CP_UTF8);
+   
+   string url = "http://" + ServerHost + ":5000/api/bridge";
+   
+   int res = WebRequest("POST", url, "Content-Type: application/json\r\n", 500, post_data, result, result_headers);
+   
+   if(res == -1) {
+      Print("❌ Bridge Error: WebRequest failed. Code=", GetLastError(), " (Did you check 'Allow WebRequest' in Tools->Options->Expert Advisors?)");
+   } else if (res == 200) {
+      string response = CharArrayToString(result, 0, ArraySize(result), CP_UTF8);
+      if(StringFind(response, "\"orders\":[") != -1 && StringFind(response, "\"orders\":[]") == -1) {
+         ExecuteOrders(response);
+      }
    }
-
-   // ── 6. Parse and execute orders ───────────────────────────────────
-   string response = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
-   if(StringFind(response, "\"orders\":[") != -1 && StringFind(response, "\"orders\":[]") == -1)
-      ExecuteOrders(response);
 }
 
 //+------------------------------------------------------------------+
@@ -235,8 +251,10 @@ string GetJsonString(string json, string key)
 void TradeBuy(string sym, double vol, double sl, double tp)
 {
    if(sym == "" || vol <= 0) { Print("❌ BUY: invalid params"); return; }
-   MqlTradeRequest req = {0};
-   MqlTradeResult  res = {0};
+   MqlTradeRequest req;
+   MqlTradeResult  res;
+   ZeroMemory(req);
+   ZeroMemory(res);
    req.action    = TRADE_ACTION_DEAL;
    req.symbol    = sym;
    req.volume    = vol;
@@ -256,8 +274,10 @@ void TradeBuy(string sym, double vol, double sl, double tp)
 void TradeSell(string sym, double vol, double sl, double tp)
 {
    if(sym == "" || vol <= 0) { Print("❌ SELL: invalid params"); return; }
-   MqlTradeRequest req = {0};
-   MqlTradeResult  res = {0};
+   MqlTradeRequest req;
+   MqlTradeResult  res;
+   ZeroMemory(req);
+   ZeroMemory(res);
    req.action    = TRADE_ACTION_DEAL;
    req.symbol    = sym;
    req.volume    = vol;
@@ -280,8 +300,10 @@ void TradeCloseAll()
    {
       ulong ticket = PositionGetTicket(i);
       if(!PositionSelectByTicket(ticket)) continue;
-      MqlTradeRequest req = {0};
-      MqlTradeResult  res = {0};
+      MqlTradeRequest req;
+      MqlTradeResult  res;
+      ZeroMemory(req);
+      ZeroMemory(res);
       req.action   = TRADE_ACTION_DEAL;
       req.position = ticket;
       req.symbol   = PositionGetString(POSITION_SYMBOL);
@@ -304,11 +326,14 @@ void CancelAllPending()
    for(int i = OrdersTotal() - 1; i >= 0; i--)
    {
       ulong ticket = OrderGetTicket(i);
-      MqlTradeRequest req = {0};
-      MqlTradeResult  res = {0};
+      MqlTradeRequest req;
+      MqlTradeResult  res;
+      ZeroMemory(req);
+      ZeroMemory(res);
       req.action = TRADE_ACTION_REMOVE;
       req.order  = ticket;
-      OrderSend(req, res);
+      if(!OrderSend(req, res))
+         Print("❌ Cancel failed ticket=", ticket, " retcode=", res.retcode);
    }
    Print("🗑 All pending orders cancelled.");
 }

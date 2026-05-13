@@ -1,0 +1,135 @@
+@import "tailwindcss";
+
+/* ─── Design Tokens ─── */
+:root {
+  --bg-deep: #0f111a;
+  --bg-card: rgba(23, 27, 40, 0.7);
+  --bg-card-solid: #171b28;
+  --bg-panel: rgba(17, 20, 32, 0.85);
+  --accent-blue: #2962ff;
+  --accent-neon: #4d8df5;
+  --accent-green: #089981;
+  --accent-red: #f23645;
+  --accent-yellow: #f7931a;
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-glow: rgba(41, 98, 255, 0.3);
+  --text-primary: #e1e4ea;
+  --text-secondary: #8a8f98;
+  --text-muted: #565b65;
+  --glass-blur: 12px;
+  --shadow-neon-blue: 0 0 20px rgba(41, 98, 255, 0.25);
+  --shadow-neon-green: 0 0 20px rgba(8, 153, 129, 0.35);
+  --shadow-neon-red: 0 0 20px rgba(242, 54, 69, 0.35);
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+/* ─── Glassmorphism ─── */
+.glass {
+  background: var(--bg-card);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--border-subtle);
+}
+
+.glass-strong {
+  background: var(--bg-panel);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-subtle);
+}
+
+/* ─── Scrollbar ─── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+
+/* ─── Animations ─── */
+@keyframes marquee {
+  0% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--accent-green); }
+  50% { opacity: 0.5; box-shadow: 0 0 12px var(--accent-green); }
+}
+
+@keyframes glow-green {
+  0%, 100% { box-shadow: 0 0 15px rgba(8, 153, 129, 0.15); }
+  50% { box-shadow: 0 0 35px rgba(8, 153, 129, 0.5); }
+}
+
+@keyframes glow-red {
+  0%, 100% { box-shadow: 0 0 15px rgba(242, 54, 69, 0.15); }
+  50% { box-shadow: 0 0 35px rgba(242, 54, 69, 0.5); }
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes neon-flicker {
+  0%, 100% { text-shadow: 0 0 4px currentColor; }
+  50% { text-shadow: 0 0 12px currentColor, 0 0 30px currentColor; }
+}
+
+/* ─── Utility Classes ─── */
+.animate-slide-in { animation: slide-in 0.3s ease-out; }
+.animate-glow-green { animation: glow-green 2s ease-in-out infinite; }
+.animate-glow-red { animation: glow-red 2s ease-in-out infinite; }
+.animate-neon { animation: neon-flicker 3s ease-in-out infinite; }
+
+.neon-border-blue { box-shadow: var(--shadow-neon-blue); border-color: rgba(41, 98, 255, 0.4); }
+.neon-border-green { box-shadow: var(--shadow-neon-green); border-color: rgba(8, 153, 129, 0.4); }
+.neon-border-red { box-shadow: var(--shadow-neon-red); border-color: rgba(242, 54, 69, 0.4); }
+
+/* ─── Button Micro-Animations ─── */
+.btn-click {
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-click:active {
+  transform: scale(0.95);
+  filter: brightness(1.2);
+}
+.btn-click:hover {
+  filter: brightness(1.1);
+}
+
+/* ─── Range Input Styling ─── */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 4px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-blue);
+  cursor: pointer;
+  box-shadow: 0 0 8px rgba(41, 98, 255, 0.5);
+}
+
+/* ─── Number Input ─── */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

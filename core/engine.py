@@ -60,17 +60,53 @@ class EventEngine:
     """
     Central orchestrator for all async tasks.
     Launches three concurrent tasks and wires them via asyncio.Queue.
+
+    AI Intelligence Pipeline:
+      DataIngest → RegimeDetect → SignalGen → ConfidenceScore → Execute → Analyze → SelfImprove
     """
 
     QUEUE_MAXSIZE = 128  # Back-pressure cap
 
-    def __init__(self, exchange, atlas, ensemble, risk_mgr, args):
+    def __init__(self, exchange, atlas, ensemble, risk_mgr, args,
+                 memory=None, analyzer=None, regime_detector=None,
+                 confidence_scorer=None, exec_optimizer=None,
+                 self_improver=None, strategy_evolver=None,
+                 quant_intelligence=None, news_brain=None,
+                 event_log=None, guard_pipeline=None, heartbeat=None,
+                 ea_intelligence=None, signal_engine=None,
+                 safe_mode=None, position_manager=None):
         self.exchange  = exchange
         self.atlas     = atlas
         self.ensemble  = ensemble
         self.risk_mgr  = risk_mgr
         self.args      = args
         self.is_mt5    = risk_mgr is not None
+
+        # ── AI Intelligence Subsystems ──
+        self.memory             = memory
+        self.analyzer           = analyzer
+        self.regime_detector    = regime_detector
+        self.confidence_scorer  = confidence_scorer
+        self.exec_optimizer     = exec_optimizer
+        self.self_improver      = self_improver
+        self.strategy_evolver   = strategy_evolver
+        self.quant_intelligence = quant_intelligence
+        self.news_brain         = news_brain
+        self.event_log          = event_log
+        self.guard_pipeline     = guard_pipeline
+        self.heartbeat          = heartbeat
+        self.ea_intelligence    = ea_intelligence
+        self.signal_engine      = signal_engine
+        self.safe_mode          = safe_mode
+        self.position_manager   = position_manager
+
+        # Cached news context (refreshed by _news_fetch_task)
+        self._news_context: str = ""
+        # Cached prices for heartbeat
+        self._current_prices: dict = {}
+
+        # Per-asset regime cache (updated each cycle)
+        self._current_regimes: dict = {}
 
         # Inter-task queues
         self.market_data_queue: asyncio.Queue = asyncio.Queue(maxsize=self.QUEUE_MAXSIZE)
@@ -83,6 +119,7 @@ class EventEngine:
         self.running:       bool  = True
         self.cycle_count:   int   = 0
         self.initial_value: Optional[float] = None
+        self.latest_decisions: dict = {}
 
         # Pre-compute static risk limits (avoid hot-path dict lookups)
         self._daily_loss_limit = risk_mgr.rules.get("daily_loss_limit_pct") if risk_mgr else None
@@ -142,13 +179,32 @@ class EventEngine:
                     rw = self._rolling_windows[asset]
                     candles = result.get("candles", [])
                     if candles:
-                        last = candles[-1]
-                        rw.add_tick(last["high"], last["low"], last["close"],
-                                    last.get("volume", 0))
+                        # Bulk-load candles into rolling window if it's not yet ready
+                        if not rw.is_ready() and len(candles) > 1:
+                            for bar in candles:
+                                rw.add_tick(bar["high"], bar["low"], bar["close"],
+                                            bar.get("volume", 0))
+                            logger.info("📊 %s: Pre-warmed %d candles → RollingWindow ready=%s",
+                                        asset, len(candles), rw.is_ready())
+                        else:
+                            last = candles[-1]
+                            rw.add_tick(last["high"], last["low"], last["close"],
+                                        last.get("volume", 0))
 
                     tick_bundle[asset]["features"] = (
                         rw.get_latest_features() if rw.is_ready() else None
                     )
+
+                    # ── Regime Detection (Numba — fast, no blocking) ──
+                    if self.regime_detector and rw.is_ready():
+                        import numpy as np
+                        h = np.array(rw.highs)
+                        l = np.array(rw.lows)
+                        c = np.array(rw.closes)
+                        v = np.array(rw.volumes)
+                        regime_result = self.regime_detector.classify(h, l, c, v, asset)
+                        self._current_regimes[asset] = regime_result
+                        tick_bundle[asset]["regime"] = regime_result
 
                 self.latency.record(self.latency.data_ingest_us, t0)
 
@@ -161,11 +217,19 @@ class EventEngine:
             await asyncio.sleep(interval_secs)
 
     async def _fetch_asset(self, asset: str) -> Optional[dict]:
-        """Fetch one asset concurrently. Non-blocking."""
-        price, candles = await asyncio.gather(
-            self.exchange.get_current_price(asset),
-            self.exchange.get_candles(asset, self.args.interval, 100),
-        )
+        """Fetch one asset concurrently. Non-blocking with timeout."""
+        try:
+            price, candles = await asyncio.wait_for(
+                asyncio.gather(
+                    self.exchange.get_current_price(asset),
+                    self.exchange.get_candles(asset, self.args.interval, 100),
+                ),
+                timeout=2.0
+            )
+        except asyncio.TimeoutError:
+            logger.warning("⏱️ MT5 timeout fetching %s", asset)
+            return None
+
         if not candles or len(candles) < 20:
             return None
         return {"asset": asset, "price": price, "candles": candles}
@@ -202,6 +266,20 @@ class EventEngine:
                     (total_value - self.initial_value) / self.initial_value * 100
                     if self.initial_value else 0
                 )
+
+                # ── Safe Mode Check ──
+                if self.safe_mode and self.safe_mode.is_active:
+                    logger.critical("Safe mode active: %s — managing positions only.", self.safe_mode._reason)
+                    if self.position_manager:
+                        await self.position_manager.manage_all(self._current_prices, {})
+                    self.market_data_queue.task_done()
+                    continue
+
+                # ── Position Management ──
+                if self.position_manager:
+                    # Collect ATRs for trailing stop logic
+                    atrs = {a: d.get("features", {}).get("atr_14", 0.0) for a, d in tick_bundle.items()}
+                    await self.position_manager.manage_all(self._current_prices, atrs)
 
                 # ── Prop-firm risk check ──
                 if self.is_mt5:
@@ -240,6 +318,33 @@ class EventEngine:
                     ],
                 }
 
+                # ── Feed intelligence context into ATLAS ──
+                if hasattr(self.atlas, 'update_context'):
+                    perf = None
+                    if self.analyzer:
+                        try:
+                            perf = self.analyzer.compute_session_metrics()
+                        except Exception:
+                            pass
+                    params = None
+                    if self.self_improver:
+                        try:
+                            params = self.self_improver.get_params()
+                        except Exception:
+                            pass
+                    
+                    ea_signals = {}
+                    if self.ea_intelligence:
+                        ea_signals = self.ea_intelligence.get_consensus(atlas_market_data, self._current_regimes)
+
+                    self.atlas.update_context(
+                        regime_context=self._current_regimes or None,
+                        ai_params=params,
+                        performance_summary=perf,
+                        news_context=self._news_context or None,
+                        ea_consensus=ea_signals or None,
+                    )
+
                 # ── LLM call — offloaded so event loop is never blocked ──
                 loop = asyncio.get_running_loop()
                 atlas_response = await loop.run_in_executor(
@@ -274,6 +379,14 @@ class EventEngine:
                                 sl_pct     = d.get("sl_pct", 0.015)
                                 confidence = d.get("confidence", 0)
                                 rationale  = d.get("rationale", "")
+                                # New multi-dimensional scoring fields
+                                trade_score = d.get("trade_score", 0)
+                                sub_scores  = d.get("sub_scores", {})
+                                edge_type   = d.get("edge_type", "none")
+                                edge_desc   = d.get("edge_description", "")
+                                bull_case   = d.get("bull_case", {})
+                                bear_case   = d.get("bear_case", {})
+                                base_case   = d.get("base_case", {})
                                 break
                     else:
                         feats = tick_bundle.get(asset, {}).get("features") or {}
@@ -281,10 +394,11 @@ class EventEngine:
                             action = self.ensemble.predict(feats)
                         rationale = "Ensemble fallback"
 
-                    signals.append({
+                    raw_signal = {
                         "asset":      asset,
                         "action":     action,
                         "price":      atlas_market_data[asset]["current_price"],
+                        "atr":        atlas_market_data[asset]["indicators"].get("atr_14", 0.0),
                         "alloc_pct":  alloc_pct,
                         "tp_pct":     tp_pct,
                         "sl_pct":     sl_pct,
@@ -292,7 +406,39 @@ class EventEngine:
                         "rationale":  rationale,
                         "balance":    balance,
                         "source":     "ATLAS" if use_atlas else "Ensemble",
-                    })
+                    }
+
+                    # ── Confidence Scoring & EV Gate ──
+                    if self.confidence_scorer and action in ("BUY", "SELL"):
+                        regime = self._current_regimes.get(asset)
+                        dd = self.risk_mgr and self.risk_mgr.get_risk_dashboard().get("total_drawdown_pct", 0) or 0
+                        score = self.confidence_scorer.score_signal(
+                            raw_signal, regime=regime, balance=balance, drawdown_pct=dd,
+                        )
+                        if not score["approved"]:
+                            logger.info("⛔ %s %s rejected: %s", action, asset, score["reason"])
+                            continue
+                        # Apply dynamic sizing
+                        raw_signal["alloc_pct"] *= score["position_size_multiplier"]
+                        raw_signal["ev"] = score["expected_value"]
+                        raw_signal["prob_success"] = score["probability_of_success"]
+                        raw_signal["risk_level"] = score["risk_level"]
+                        raw_signal["composite_confidence"] = score["confidence"]
+
+                    # ── Regime-based parameter mods ──
+                    if self.regime_detector:
+                        regime = self._current_regimes.get(asset)
+                        if regime:
+                            mods = self.regime_detector.get_regime_for_strategy(regime)
+                            if mods.get("skip_trade"):
+                                logger.info("⛔ %s skipped: %s", asset, mods.get("reason", "regime"))
+                                continue
+                            raw_signal["tp_pct"] *= mods.get("tp_multiplier", 1.0)
+                            raw_signal["sl_pct"] *= mods.get("sl_multiplier", 1.0)
+                            raw_signal["regime"] = regime.get("regime", "UNKNOWN")
+
+                    self.latest_decisions[asset] = raw_signal
+                    signals.append(raw_signal)
 
                 self.latency.record(self.latency.signal_gen_us, t0)
                 self.cycle_count += 1
@@ -335,6 +481,19 @@ class EventEngine:
                     if sig["action"] not in ("BUY", "SELL"):
                         continue
 
+                    # ── QIS Quantitative Gate ──
+                    if self.quant_intelligence:
+                        regime = self._current_regimes.get(sig["asset"])
+                        qis_result = self.quant_intelligence.gate_signal(sig, regime)
+                        if not qis_result["approved"]:
+                            logger.info("⛔ QIS rejected %s %s: %s",
+                                        sig["action"], sig["asset"], qis_result["reason"])
+                            if self.event_log:
+                                self.event_log.log_rejected(
+                                    sig["asset"], sig["action"],
+                                    qis_result["reason"], "QIS")
+                            continue
+
                     asset    = sig["asset"]
                     action   = sig["action"]
                     price    = sig["price"]
@@ -366,6 +525,27 @@ class EventEngine:
                         if alloc_usd < 10:
                             continue
                         amount = alloc_usd / price
+                    # ── Guard Pipeline ──
+                    if self.guard_pipeline:
+                        guard_ctx = {
+                            "open_positions": [],
+                            "current_drawdown_pct": 0,
+                            "spread_multiplier": 1.0,
+                            "current_atr": sig.get("atr", 0.0),
+                        }
+                        passed, results = self.guard_pipeline.run(
+                            {"asset": asset, "action": action,
+                             "amount": amount, "price": price}, guard_ctx
+                        )
+                        if not passed:
+                            reason = results[-1].reason if results else "Guard rejected"
+                            logger.warning("⛔ Guard rejected %s %s: %s",
+                                           action, asset, reason)
+                            if self.event_log:
+                                self.event_log.log_rejected(
+                                    asset, action, reason,
+                                    results[-1].guard_name if results else "Guard")
+                            continue
 
                     # ── FIRE ORDER ──
                     if is_buy:
@@ -386,8 +566,40 @@ class EventEngine:
                         exec_us, order.get("status"),
                     )
 
+                    # ── Event log + Guard tracking ──
+                    if self.event_log:
+                        self.event_log.log_executed(
+                            asset, action, amount, price,
+                            ticket=str(order.get("ticket", "")))
+                    if self.guard_pipeline:
+                        self.guard_pipeline.record_execution(asset)
+                    self._current_prices[asset] = price
+
                     if self.is_mt5 and order.get("status") == "ok":
                         self.risk_mgr.register_trade(asset, amount)
+
+                    # ── Log to AI Memory ──
+                    trade_id = None
+                    if self.memory and order.get("status") == "ok":
+                        try:
+                            trade_id = self.memory.log_trade({
+                                "asset": asset, "action": action,
+                                "entry_price": price, "amount": amount,
+                                "tp_price": tp_price, "sl_price": sl_price,
+                                "confidence": sig.get("confidence", 0),
+                                "source": sig.get("source", ""),
+                                "rationale": sig.get("rationale", ""),
+                                "order_status": order.get("status"),
+                                "ticket": str(order.get("ticket", "")),
+                                "execution_latency_us": exec_us,
+                                "regime": sig.get("regime", ""),
+                            })
+                        except Exception as exc:
+                            logger.debug("Memory log error: %s", exc)
+
+                    # ── Track execution quality ──
+                    if self.exec_optimizer:
+                        self.exec_optimizer._total_executions += 1
 
                     # Non-blocking diary write
                     asyncio.ensure_future(
@@ -410,16 +622,17 @@ class EventEngine:
             r = self.latency.report()
             logger.info(
                 "\n━━━ LATENCY BENCHMARK REPORT ━━━\n"
-                "  Data Ingest : avg=%(di_avg)sµs min=%(di_min)sµs max=%(di_max)sµs n=%(di_n)s\n"
-                "  Signal Gen  : avg=%(sg_avg)sµs min=%(sg_min)sµs max=%(sg_max)sµs n=%(sg_n)s\n"
-                "  Execution   : avg=%(ex_avg)sµs min=%(ex_min)sµs max=%(ex_max)sµs n=%(ex_n)s\n"
-                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-                di_avg=r["data_ingest"]["avg_us"], di_min=r["data_ingest"]["min_us"],
-                di_max=r["data_ingest"]["max_us"], di_n=r["data_ingest"]["samples"],
-                sg_avg=r["signal_gen"]["avg_us"],  sg_min=r["signal_gen"]["min_us"],
-                sg_max=r["signal_gen"]["max_us"],  sg_n=r["signal_gen"]["samples"],
-                ex_avg=r["execution"]["avg_us"],   ex_min=r["execution"]["min_us"],
-                ex_max=r["execution"]["max_us"],   ex_n=r["execution"]["samples"],
+                "  Data Ingest : avg={di_avg}µs min={di_min}µs max={di_max}µs n={di_n}\n"
+                "  Signal Gen  : avg={sg_avg}µs min={sg_min}µs max={sg_max}µs n={sg_n}\n"
+                "  Execution   : avg={ex_avg}µs min={ex_min}µs max={ex_max}µs n={ex_n}\n"
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━".format(
+                    di_avg=r["data_ingest"]["avg_us"], di_min=r["data_ingest"]["min_us"],
+                    di_max=r["data_ingest"]["max_us"], di_n=r["data_ingest"]["samples"],
+                    sg_avg=r["signal_gen"]["avg_us"],  sg_min=r["signal_gen"]["min_us"],
+                    sg_max=r["signal_gen"]["max_us"],  sg_n=r["signal_gen"]["samples"],
+                    ex_avg=r["execution"]["avg_us"],   ex_min=r["execution"]["min_us"],
+                    ex_max=r["execution"]["max_us"],   ex_n=r["execution"]["samples"],
+                )
             )
 
     # ─────────────────────────────────────────
@@ -450,6 +663,85 @@ class EventEngine:
     # ─────────────────────────────────────────
     # MAIN RUN
     # ─────────────────────────────────────────
+    async def _self_improvement_task(self):
+        """Periodic self-improvement: evolution + evaluation every 30 minutes."""
+        if not self.strategy_evolver or not self.self_improver:
+            return
+        logger.info("🧬 StrategyEvolutionTask started")
+        while self.running:
+            await asyncio.sleep(1800)  # Every 30 minutes
+            try:
+                loop = asyncio.get_running_loop()
+                result = await loop.run_in_executor(
+                    None,
+                    self.strategy_evolver.evolve_and_select,
+                    self.self_improver.get_params(),
+                )
+                if result.get("promoted"):
+                    active = self.memory.get_active_strategy()
+                    if active:
+                        for k, v in active["parameters"].items():
+                            self.self_improver.set_param(k, v, "strategy_evolution")
+                        logger.info("🧬 Promoted strategy applied: %s", active["version_tag"])
+            except Exception as exc:
+                logger.error("EvolutionTask error: %s", exc)
+
+    async def _qis_analysis_task(self):
+        """Periodic quantitative intelligence analysis every 15 minutes."""
+        if not self.quant_intelligence:
+            return
+        logger.info("📊 QIS Analysis Task started")
+        while self.running:
+            await asyncio.sleep(900)  # Every 15 minutes
+            try:
+                loop = asyncio.get_running_loop()
+                report = await loop.run_in_executor(
+                    None,
+                    self.quant_intelligence.run_full_analysis,
+                    self._current_regimes or None,
+                    None,
+                )
+                # Log key findings
+                v = report.get("strategy_validation", {})
+                b = report.get("backtest_estimate", {})
+                r = report.get("risk_assessment", {})
+                logger.info(
+                    "\n━━━ QIS REPORT ━━━\n"
+                    "  Strategy Valid : %s\n"
+                    "  EV=%.4f | WR=%.1f%% | Sharpe=%.2f\n"
+                    "  Risk: %s | Ruin: %.2f%%\n"
+                    "  Optimization: %s\n"
+                    "━━━━━━━━━━━━━━━━━━",
+                    v.get('valid', 'N/A'),
+                    v.get('expected_value', 0), b.get('win_rate', 0),
+                    b.get('sharpe_ratio', 0),
+                    r.get('risk_level', 'N/A'), r.get('risk_of_ruin', 0) * 100,
+                    report.get('optimization', 'N/A')[:120],
+                )
+            except Exception as exc:
+                logger.error("QIS Analysis error: %s", exc)
+
+    async def _news_fetch_task(self):
+        """Periodic news intelligence fetch every 5 minutes."""
+        if not self.news_brain:
+            return
+        logger.info("📰 News Intelligence Task started")
+        while self.running:
+            try:
+                events = await self.news_brain.get_top_events(force_refresh=True)
+                self._news_context = await self.news_brain.get_trading_context()
+                if events:
+                    logger.info(
+                        "\n━━━ NEWS INTELLIGENCE ━━━\n%s",
+                        "\n".join(
+                            f"  [{e['impact']}] {e['headline']}"
+                            for e in events[:5]
+                        )
+                    )
+            except Exception as exc:
+                logger.error("News fetch error: %s", exc)
+            await asyncio.sleep(300)  # Every 5 minutes
+
     async def run(self):
         """Launch all tasks concurrently."""
         tasks = [
@@ -458,6 +750,31 @@ class EventEngine:
             asyncio.create_task(self.execution_task(),         name="Execution"),
             asyncio.create_task(self.latency_report_task(),    name="LatencyReport"),
         ]
+
+        # AI Intelligence tasks
+        if self.strategy_evolver:
+            tasks.append(asyncio.create_task(
+                self._self_improvement_task(), name="SelfImprovement"
+            ))
+        if self.quant_intelligence:
+            tasks.append(asyncio.create_task(
+                self._qis_analysis_task(), name="QISAnalysis"
+            ))
+        if self.news_brain:
+            tasks.append(asyncio.create_task(
+                self._news_fetch_task(), name="NewsFetch"
+            ))
+        if self.heartbeat:
+            def _get_hb_state():
+                return (self._current_prices, self._current_regimes, {})
+            tasks.append(asyncio.create_task(
+                self.heartbeat.run_loop(get_state_fn=_get_hb_state),
+                name="Heartbeat"
+            ))
+
+        # Log engine start event
+        if self.event_log:
+            self.event_log.log_system("start", mode=getattr(self.args, 'mode', 'unknown'))
 
         # Start bridge server as a proper gathered task (was silently dying before)
         if self.is_mt5 and self.exchange.use_bridge:

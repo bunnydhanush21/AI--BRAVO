@@ -1,0 +1,3 @@
+{"timestamp": "2026-05-06T17:38:17.843517+00:00", "event": "SAFE_MODE_ACTIVATED", "reason": "DAILY_DD_EXCEEDED", "detail": "Daily DD 3.50% \u2265 soft limit 3.0%"}
+{"timestamp": "2026-05-06T17:38:17.843856+00:00", "event": "SAFE_MODE_RESUMED", "prev_reason": "DAILY_DD_EXCEEDED"}
+{"timestamp": "2026-05-06T17:38:17.843905+00:00", "event": "SAFE_MODE_ACTIVATED", "reason": "CONSECUTIVE_LOSSES", "detail": "2 consecutive losses (max=2)"}

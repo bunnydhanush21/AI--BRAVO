@@ -17,6 +17,33 @@ log = logging.getLogger("BravoRisk")
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 PROP_FIRM_RULES = {
+    "fundingpips": {
+        "name":                    "FundingPips",
+        "daily_loss_limit_pct":    5.0,
+        "max_drawdown_pct":        10.0,
+        "soft_daily_dd_pct":       3.0,
+        "risk_per_trade_pct":      0.5,
+        "risk_per_trade_low_pct":  0.25,
+        "max_open_risk_pct":       1.5,
+        "min_trading_days":        0,
+        "max_trades_per_day":      10,
+        "max_open_positions":      3,
+        "min_rr_ratio":            2.0,
+        "max_spread_pips":         3.0,
+        "news_blackout_minutes":   5,
+        "consecutive_loss_pause":  2,
+        "consecutive_loss_halt":   2,
+        "hedging_allowed":         False,
+        "martingale_allowed":      False,
+        "grid_allowed":            False,
+        "weekend_holding":         "check_plan",
+        "ea_allowed":              True,
+        "emergency_thresholds":    {"warn": 3.0, "close": 4.0, "halt": 5.0},
+        "total_dd_warn":           8.0,
+        "total_dd_halt":           9.0,
+        "max_latency_ms":          500,
+        "server_keywords":         ["fundingpips", "fpips", "funding"],
+    },
     "fundednext": {
         "name": "FundedNext Competition",
         "daily_loss_limit_pct": 5.0,
@@ -139,13 +166,14 @@ class PropFirmRiskManager:
     so they work in both native and bridge modes.
     """
 
-    def __init__(self, mt5_client, firm_override: Optional[str] = None):
+    def __init__(self, mt5_client, firm_override: Optional[str] = None, news_brain=None):
         self.mt5 = mt5_client
         self.rules: dict = {}
         self.firm_name: str = ""
         self.trading_halted: bool = False
         self.halt_reason: Optional[str] = None
         self.violations_log: list = []
+        self._fp_protection = None  # FundingPips-specific layer
 
         # Daily counters — reset by caller at midnight if desired
         self.trades_today_count: int = 0
@@ -156,6 +184,15 @@ class PropFirmRiskManager:
             self.firm_name = self.rules["name"]
         else:
             self._detect_prop_firm()
+
+        # Wire FundingPips extra protection layer
+        if "fundingpips" in self.firm_name.lower() or "fundingpips" in (firm_override or "").lower():
+            try:
+                from risk.fundingpips_protection import FundingPipsProtection
+                self._fp_protection = FundingPipsProtection(mt5_client, news_brain=news_brain)
+                log.info("🛡️  FundingPips Protection Layer ARMED")
+            except Exception as exc:
+                log.warning("FundingPips protection layer failed to load: %s", exc)
 
         log.info("Prop firm: %s", self.firm_name)
         log.info(
@@ -274,13 +311,26 @@ class PropFirmRiskManager:
     # ──────────────────────────────────────────────────────────────────
 
     def validate_trade(self, symbol: str, lot_size: float,
-                       sl_pips: float, is_buy: bool) -> tuple:
+                       sl_pips: float, is_buy: bool,
+                       tp_pips: float = 0.0, spread_pips: float = 0.0,
+                       open_assets: list = None) -> tuple:
         """
         Full pre-trade checklist.
         Returns: (allowed: bool, reason: str, adjusted_lot: float)
         """
         if self.trading_halted:
             return False, f"⛔ Trading halted: {self.halt_reason}", 0.0
+
+        # FundingPips extended protection gate (runs first)
+        if self._fp_protection:
+            ok, reason, adj_lot = self._fp_protection.validate_trade(
+                asset=symbol, lot_size=lot_size, sl_pips=sl_pips,
+                tp_pips=tp_pips, is_buy=is_buy,
+                spread_pips=spread_pips, open_assets=open_assets or [],
+            )
+            if not ok:
+                return False, reason, 0.0
+            lot_size = adj_lot  # use FP-adjusted size going forward
 
         # ── Max trades per day ──
         max_trades = self.rules.get("max_trades_per_day", 200)
@@ -409,6 +459,14 @@ class PropFirmRiskManager:
         Run every cycle to check limits and trigger emergency protocols.
         Returns the current status string.
         """
+        # FundingPips full cycle check (most restrictive — runs first)
+        if self._fp_protection:
+            fp_status = await self._fp_protection.check_and_enforce()
+            if "HALTED" in fp_status or "BLOWN" in fp_status or "HIT" in fp_status:
+                self.trading_halted = True
+                self.halt_reason    = fp_status
+                return fp_status
+
         if self.trading_halted:
             return f"⛔ HALTED: {self.halt_reason}"
 

@@ -86,7 +86,7 @@ def main():
             if k != "account_number":
                 logging.info(f"  {k}: {v}")
 
-        firm_override = args.firm or CONFIG.get("mt5_prop_firm")
+        firm_override = args.firm or CONFIG.get("mt5_prop_firm", "fundingpips")
         risk_mgr = PropFirmRiskManager(exchange, firm_override=firm_override)
         risk_singleton.risk_mgr = risk_mgr
         logging.info(f"Prop firm rules loaded: {risk_mgr.firm_name}")
@@ -108,9 +108,113 @@ def main():
     ensemble        = EnsembleStrategy(models=[ml_model, indicator_model], mode="majority")
     logging.info("Ensemble fallback initialized (RF + Indicators).")
 
+    # ── AI Intelligence Subsystems ──
+    from ai.memory import TradingMemory
+    from ai.trade_analyzer import TradeAnalyzer
+    from ai.regime_detector import RegimeDetector
+    from ai.confidence_scorer import ConfidenceScorer
+    from ai.execution_optimizer import ExecutionOptimizer
+    from ai.self_improver import SelfImprover
+    from ai.strategy_evolver import StrategyEvolver
+    from ai.quant_intelligence import QuantIntelligenceSystem
+    from ai.news_brain import NewsBrain
+    from core.event_log import EventLog
+    from core.guard_pipeline import create_default_pipeline
+    from core.heartbeat import Heartbeat, HeartbeatConfig
+    from core.safe_mode import SafeModeController
+    from ai.ea_strategy_intelligence import EAStrategyIntelligence
+    from ai.signal_engine import SignalEngine
+    from trading.position_manager import PositionManager
+
+    memory            = TradingMemory()
+    analyzer          = TradeAnalyzer(memory)
+    regime_detector   = RegimeDetector(memory)
+    confidence_scorer = ConfidenceScorer(memory, analyzer)
+    exec_optimizer    = ExecutionOptimizer(memory)
+    self_improver     = SelfImprover(memory, analyzer, confidence_scorer, regime_detector)
+    strategy_evolver  = StrategyEvolver(memory, analyzer)
+    quant_intel       = QuantIntelligenceSystem(
+        memory, analyzer, regime_detector, confidence_scorer, self_improver
+    )
+    news_brain        = NewsBrain()
+    ea_intelligence   = EAStrategyIntelligence()
+    signal_engine     = SignalEngine()
+    safe_mode         = SafeModeController()
+    position_manager  = PositionManager(exchange)
+
+    # Re-init risk_mgr with news_brain now available (FundingPips needs it)
+    if mode == "mt5" and risk_mgr is not None:
+        try:
+            firm_override = args.firm or CONFIG.get("mt5_prop_firm", "fundingpips")
+            from risk.prop_firm_rules import PropFirmRiskManager as _PFR
+            risk_mgr = _PFR(exchange, firm_override=firm_override, news_brain=news_brain)
+            import trading.risk_instance as risk_singleton
+            risk_singleton.risk_mgr = risk_mgr
+        except Exception as exc:
+            logging.warning("Risk mgr news_brain re-init failed: %s", exc)
+    event_log         = EventLog()
+    from core.guard_pipeline import (
+        GuardPipeline, MaxPositionSizeGuard, CooldownGuard,
+        MaxOpenPositionsGuard, DrawdownGuard, SpreadGuard,
+        SessionTimeGuard, SymbolWhitelistGuard,
+    )
+    from risk.fundingpips_protection import FundingPipsGuard
+    _fp_guards = []
+    try:
+        from risk.fundingpips_protection import FundingPipsGuard
+        if risk_mgr and hasattr(risk_mgr, '_fp_protection') and risk_mgr._fp_protection:
+            _fp_guards = [FundingPipsGuard(risk_mgr._fp_protection)]
+    except Exception:
+        pass
+    guard_pipeline = create_default_pipeline(assets=args.assets)
+    for g in _fp_guards:
+        guard_pipeline.add_guard(g)
+    heartbeat_sys     = Heartbeat(
+        config=HeartbeatConfig(enabled=True, interval_minutes=30),
+        memory=memory, analyzer=analyzer, news_brain=news_brain,
+        event_log=event_log,
+    )
+
+    logging.info("━━━ AI Intelligence Pipeline Initialized ━━━")
+    logging.info("  Memory:     SQLite persistent trade logs")
+    logging.info("  Analyzer:   Win rate, Sharpe, degradation detection")
+    logging.info("  Regime:     ADX/ATR/Volume regime classification")
+    logging.info("  Confidence: Probabilistic EV scoring engine")
+    logging.info("  Execution:  Spread/slippage optimizer")
+    logging.info("  Improver:   Self-adjusting parameters")
+    logging.info("  Evolver:    Strategy variation + selection")
+    logging.info("  QIS:        Quantitative Intelligence System (Monte Carlo + validation)")
+    logging.info("  NewsBrain:  Real-time financial news intelligence (7+ sources)")
+    logging.info("  EventLog:   Append-only JSONL audit trail + ring buffer")
+    logging.info("  Guards:     Pre-execution safety pipeline (%d checks)", len(guard_pipeline._guards))
+    logging.info("  Heartbeat:  Periodic AI self-check (every 30m)")
+    logging.info("  EAIntel:    Multi-EA consensus engine (%d strategy decoders)",
+                 len(ea_intelligence._signal_fns))
+    logging.info("  SignalEng:  MTF signal engine (OB+Liquidity+Structure, MinRR=2.0)")
+    logging.info("  SafeMode:   Emergency kill switch + safe mode controller")
+    logging.info("  PosMgr:     BE automation + partial TP + ATR trailing")
+
     # ── Boot Event Engine ──
     from core.engine import EventEngine
-    engine = EventEngine(exchange, atlas, ensemble, risk_mgr, args)
+    engine = EventEngine(
+        exchange, atlas, ensemble, risk_mgr, args,
+        memory=memory,
+        analyzer=analyzer,
+        regime_detector=regime_detector,
+        confidence_scorer=confidence_scorer,
+        exec_optimizer=exec_optimizer,
+        self_improver=self_improver,
+        strategy_evolver=strategy_evolver,
+        quant_intelligence=quant_intel,
+        news_brain=news_brain,
+        event_log=event_log,
+        guard_pipeline=guard_pipeline,
+        heartbeat=heartbeat_sys,
+        ea_intelligence=ea_intelligence,
+        signal_engine=signal_engine,
+        safe_mode=safe_mode,
+        position_manager=position_manager,
+    )
 
     # Expose engine to dashboard for Start/Stop control
     if mode == "mt5":
@@ -122,6 +226,8 @@ def main():
     except KeyboardInterrupt:
         logging.info("AI Bravo shut down by user.")
     finally:
+        event_log.close()
+        memory.close()
         if mode == "mt5":
             exchange.disconnect()
         logging.info("AI Bravo exited cleanly.")

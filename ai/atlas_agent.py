@@ -26,31 +26,62 @@ class ATLASStrategy:
     - "google"    → Google Gemini Pro
     """
 
-    SUPPORTED_PROVIDERS = ("openai", "anthropic", "google")
+    SUPPORTED_PROVIDERS = ("openai", "anthropic", "google", "apifreellm", "openrouter", "groq")
 
     def __init__(self, provider: str = "openai", model: str = None):
         self.provider = provider.lower()
         if self.provider not in self.SUPPORTED_PROVIDERS:
             raise ValueError(f"Unsupported provider '{provider}'. Choose from: {self.SUPPORTED_PROVIDERS}")
 
+        # Build initial system prompt (will be rebuilt with live context)
         self.system_prompt = build_trading_system_prompt()
+        self._regime_context = None
+        self._ai_params = None
+        self._performance_summary = None
 
         # Default model selection per provider
         self._model = model or {
             "openai": "gpt-4o",
             "anthropic": "claude-sonnet-4-20250514",
             "google": "gemini-2.5-pro",
+            "apifreellm": "apifreellm",
+            "openrouter": "google/gemini-2.5-pro",  # Very capable free model on OpenRouter
+            "groq": "llama3-70b-8192",              # Extremely fast free model on Groq
         }.get(self.provider, "gpt-4o")
 
         # Validate API keys
         self._validate_api_key()
         logging.info(f"ATLAS initialized with provider={self.provider}, model={self._model}")
 
+    def update_context(self, regime_context: dict = None, ai_params: dict = None,
+                       performance_summary: dict = None, news_context: str = None):
+        """Update the live intelligence context. Called by the engine each cycle."""
+        changed = False
+        if regime_context is not None:
+            self._regime_context = regime_context
+            changed = True
+        if ai_params is not None:
+            self._ai_params = ai_params
+            changed = True
+        if performance_summary is not None:
+            self._performance_summary = performance_summary
+        if news_context is not None:
+            self._news_context = news_context
+        if changed:
+            # Rebuild system prompt with latest regime + self-improvement params
+            self.system_prompt = build_trading_system_prompt(
+                regime_context=self._regime_context,
+                ai_params=self._ai_params,
+            )
+
     def _validate_api_key(self):
         key_map = {
             "openai": "OPENAI_API_KEY",
             "anthropic": "ANTHROPIC_API_KEY",
             "google": "GOOGLE_API_KEY",
+            "apifreellm": "APIFREELLM_API_KEY",
+            "openrouter": "OPENROUTER_API_KEY",
+            "groq": "GROQ_API_KEY",
         }
         env_var = key_map[self.provider]
         if not os.getenv(env_var):
@@ -67,7 +98,11 @@ class ATLASStrategy:
         market_data = features.get("_market_data", {})
         assets = features.get("_assets", [asset])
 
-        user_prompt = build_user_prompt(market_data, account_state, assets)
+        user_prompt = build_user_prompt(
+            market_data, account_state, assets,
+            regime_data=self._regime_context,
+            performance_summary=self._performance_summary,
+        )
 
         try:
             raw_response = self._call_llm(user_prompt)
@@ -84,7 +119,12 @@ class ATLASStrategy:
         
         This is the preferred method for the main trading loop.
         """
-        user_prompt = build_user_prompt(market_data, account_state, assets)
+        user_prompt = build_user_prompt(
+            market_data, account_state, assets,
+            regime_data=self._regime_context,
+            performance_summary=self._performance_summary,
+            news_context=getattr(self, '_news_context', None),
+        )
 
         try:
             raw_response = self._call_llm(user_prompt)
@@ -101,6 +141,12 @@ class ATLASStrategy:
             return self._call_anthropic(user_prompt)
         elif self.provider == "google":
             return self._call_google(user_prompt)
+        elif self.provider == "apifreellm":
+            return self._call_apifreellm(user_prompt)
+        elif self.provider == "openrouter":
+            return self._call_openrouter(user_prompt)
+        elif self.provider == "groq":
+            return self._call_groq(user_prompt)
 
     def _call_openai(self, user_prompt: str) -> str:
         from openai import OpenAI
@@ -143,6 +189,69 @@ class ATLASStrategy:
         )
         return response.text
 
+    def _call_apifreellm(self, user_prompt: str) -> str:
+        """Call apifreellm.com free LLM API."""
+        import requests
+        api_key = os.getenv("APIFREELLM_API_KEY")
+        # Combine system + user prompt into single message
+        # (apifreellm has a simple single-message interface)
+        full_prompt = (
+            f"{self.system_prompt}\n\n"
+            f"IMPORTANT: You MUST respond with ONLY a valid JSON object. "
+            f"No markdown, no explanation, no code fences. Pure JSON only.\n\n"
+            f"{user_prompt}"
+        )
+        resp = requests.post(
+            "https://apifreellm.com/api/v1/chat",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+            json={"message": full_prompt},
+            timeout=120,  # Free tier can be slow
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if not data.get("success"):
+            raise RuntimeError(f"apifreellm error: {data}")
+        return data["response"]
+
+    def _call_openrouter(self, user_prompt: str) -> str:
+        from openai import OpenAI
+        client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=os.getenv("OPENROUTER_API_KEY"),
+            timeout=3.0,  # 3-second circuit breaker
+        )
+        response = client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=0.3,
+            max_tokens=4096,
+        )
+        return response.choices[0].message.content
+
+    def _call_groq(self, user_prompt: str) -> str:
+        from groq import Groq
+        client = Groq(
+            api_key=os.getenv("GROQ_API_KEY"),
+            timeout=3.0,  # 3-second circuit breaker
+        )
+        response = client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=0.3,
+            max_tokens=4096,
+            response_format={"type": "json_object"}
+        )
+        return response.choices[0].message.content
+
     def _parse_response(self, raw: str, asset: str) -> str:
         """Parse the LLM JSON response and extract the action for a specific asset."""
         try:
@@ -158,8 +267,8 @@ class ATLASStrategy:
                 if d.get("asset", "").upper() == asset.upper():
                     action = d.get("action", "hold").upper()
                     confidence = d.get("confidence", 0)
-                    # Hard rule: confidence < 6 = HOLD
-                    if confidence < 6:
+                    # Hard rule: confidence < 60 = HOLD
+                    if confidence < 60:
                         return "HOLD"
                     return action
             return "HOLD"
@@ -180,9 +289,9 @@ class ATLASStrategy:
             # Enforce hard-coded risk rules on the parsed response
             for d in data.get("trade_decisions", []):
                 confidence = d.get("confidence", 0)
-                if confidence < 6:
+                if confidence < 60:
                     d["action"] = "hold"
-                    d["rationale"] = f"Overridden to HOLD: confidence {confidence} < 6 threshold"
+                    d["rationale"] = f"Overridden to HOLD: confidence {confidence} < 60 threshold"
                 
                 # Cap allocation
                 alloc = d.get("allocation_pct", 0)

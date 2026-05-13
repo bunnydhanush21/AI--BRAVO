@@ -13,7 +13,7 @@ import asyncio
 import json
 from datetime import datetime, timezone
 from typing import Optional, Dict, List, Any
-from aiohttp import web
+from trading.data_feed import DirectDataFeed
 
 log = logging.getLogger("BravoMT5")
 
@@ -48,6 +48,13 @@ class BravoMT5:
         self.daily_start_balance: Optional[float] = None
         self.daily_start_equity:  Optional[float] = None
 
+        # Direct data feed fallback (yfinance) — used when EA isn't connected
+        self._direct_feed: Optional[DirectDataFeed] = None
+        self._ea_connected: bool = False
+        if self.use_bridge:
+            self._direct_feed = DirectDataFeed()
+            log.info("📊 Direct data feed (yfinance) enabled as fallback")
+
     # ──────────────────────────────────────────────────────────────────
     # CONNECTION
     # ──────────────────────────────────────────────────────────────────
@@ -55,13 +62,28 @@ class BravoMT5:
     def connect(self, **kwargs) -> dict:
         """Initialize connection to MT5."""
         if self.use_bridge:
-            log.info("🚀 AI Bravo in MAC_BRIDGE mode — run AI_Bravo_Mac_Bridge.mq5 in MT5.")
+            log.info("🚀 AI Bravo in MAC_BRIDGE mode — direct feed active (yfinance)")
+            log.info("📊 Live market data will stream without MT5 EA")
+            log.info("💡 Attach AI_Bravo_Mac_Bridge.mq5 in MT5 for order execution")
+
+            # Set simulated account from .env config for paper trading
+            sim_balance = float(os.getenv("MT5_SIM_BALANCE", "100000"))
+            self.bridge_data["account"] = {
+                "balance": sim_balance, "equity": sim_balance,
+                "currency": "USD", "name": "AI Bravo Direct Feed",
+                "server": os.getenv("MT5_SERVER", "DirectFeed"),
+            }
+            self.starting_balance    = sim_balance
+            self.daily_start_balance = sim_balance
+            self.daily_start_equity  = sim_balance
+
             self.connected = True
             return {
-                "status":  "bridge_ready",
-                "message": "Bridge server starting. Attach the EA in MT5 now.",
-                "account_name": "Bridge (pending EA)",
-                "balance": 0, "equity": 0, "server": "Bridge", "currency": "USD",
+                "status":  "direct_feed_active",
+                "message": "Direct data feed active. Live prices streaming via yfinance.",
+                "account_name": f"AI Bravo (${sim_balance:,.0f} sim)",
+                "balance": sim_balance, "equity": sim_balance,
+                "server": os.getenv("MT5_SERVER", "DirectFeed"), "currency": "USD",
             }
 
         # ── Native Windows ──
@@ -97,64 +119,88 @@ class BravoMT5:
     # ──────────────────────────────────────────────────────────────────
 
     async def start_bridge_server(self):
-        """Starts the local aiohttp server that the EA polls every 500 ms."""
+        """Starts a persistent TCP socket server for ultra-low latency EA connection."""
         if not self.use_bridge:
             return
 
-        async def handle_update(request: web.Request) -> web.Response:
+        async def handle_client(reader, writer):
+            peer = writer.get_extra_info('peername')
+            log.info(f"✅ EA Connected to Low-Latency TCP Bridge: {peer}")
+            self._ea_connected = True
+            
+            buffer = ""
             try:
-                data = await request.json()
-            except Exception as exc:
-                log.warning("Bridge: bad JSON from EA — %s", exc)
-                return web.json_response({"status": "error", "orders": []})
+                while True:
+                    data = await reader.read(65536)
+                    if not data:
+                        break
+                    
+                    # Decode and split by newline (framing)
+                    buffer += data.decode('utf-8', errors='ignore')
+                    while "\n" in buffer:
+                        line, buffer = buffer.split("\n", 1)
+                        line = line.strip()
+                        if not line: continue
+                        
+                        try:
+                            payload = json.loads(line)
+                            self._process_bridge_payload(payload)
+                        except json.JSONDecodeError as e:
+                            log.warning(f"Bridge Socket: bad JSON from EA — {e}")
+                            continue
 
-            # ── Merge account & positions ──
-            self.bridge_data["account"]   = data.get("account", self.bridge_data["account"])
-            self.bridge_data["positions"] = data.get("positions", [])
+                        # Instantly push pending orders back to EA
+                        pending = list(self.bridge_data["orders_to_execute"])
+                        self.bridge_data["orders_to_execute"] = []
+                        
+                        response = json.dumps({"status": "ok", "orders": pending}) + "\n"
+                        writer.write(response.encode('utf-8'))
+                        await writer.drain()
+            
+            except asyncio.CancelledError:
+                pass
+            except Exception as e:
+                log.error(f"Bridge socket error: {e}")
+            finally:
+                log.warning(f"⚠️ EA Disconnected from Bridge Socket: {peer}")
+                self._ea_connected = False
+                writer.close()
+                await writer.wait_closed()
 
-            # ── Merge last-tick prices per symbol ──
-            for tick in data.get("ticks", []):
-                sym = tick.get("symbol")
-                if sym:
-                    self.bridge_data["last_tick"][sym] = tick
+        host = "0.0.0.0"
+        port = 8081  # Changed to 8081 to avoid conflict with old HTTP
+        server = await asyncio.start_server(handle_client, host, port)
+        log.info(f"⚡ Persistent TCP Bridge Server live at {host}:{port}")
+        
+        async with server:
+            await server.serve_forever()
 
-            # ── Append new OHLCV candles per symbol ──
-            for sym, bars in data.get("candles", {}).items():
-                existing = self.bridge_data["candles"].setdefault(sym, [])
-                for bar in bars:
-                    # Deduplicate by timestamp
-                    if not existing or bar.get("t") != existing[-1].get("t"):
-                        existing.append(bar)
-                # Keep last 500 bars only
-                self.bridge_data["candles"][sym] = existing[-500:]
+    def _process_bridge_payload(self, data: dict):
+        """Parse streaming data from the TCP socket without blocking."""
+        if "account" in data:
+            self.bridge_data["account"].update(data["account"])
+            
+        if "positions" in data:
+            self.bridge_data["positions"] = data["positions"]
 
-            # ── Auto-set starting stats on first real check-in ──
-            bal = self.bridge_data["account"].get("balance", 0)
-            if self.starting_balance is None and bal > 0:
-                self.starting_balance    = bal
-                self.daily_start_balance = bal
-                self.daily_start_equity  = self.bridge_data["account"].get("equity", 0)
-                log.info(f"Bridge: starting balance locked at ${self.starting_balance:,.2f}")
+        for tick in data.get("ticks", []):
+            sym = tick.get("symbol")
+            if sym:
+                self.bridge_data["last_tick"][sym] = tick
 
-            # ── Return pending orders, then flush ──
-            pending = list(self.bridge_data["orders_to_execute"])
-            self.bridge_data["orders_to_execute"] = []
-            return web.json_response({"status": "ok", "orders": pending})
+        for sym, bars in data.get("candles", {}).items():
+            existing = self.bridge_data["candles"].setdefault(sym, [])
+            for bar in bars:
+                if not existing or bar.get("t") != existing[-1].get("t"):
+                    existing.append(bar)
+            self.bridge_data["candles"][sym] = existing[-500:]
 
-        app = web.Application()
-        app.router.add_post("/update", handle_update)
-
-        runner = web.AppRunner(app)
-        await runner.setup()
-        host = "localhost"
-        port = 8080
-        site = web.TCPSite(runner, host, port)
-        await site.start()
-        log.info("✅ Bridge Server live at http://%s:%s/update", host, port)
-
-        # Keep running forever
-        while True:
-            await asyncio.sleep(3600)
+        bal = self.bridge_data["account"].get("balance", 0)
+        if self.starting_balance is None and bal > 0:
+            self.starting_balance    = bal
+            self.daily_start_balance = bal
+            self.daily_start_equity  = self.bridge_data["account"].get("equity", 0)
+            log.info(f"Bridge: starting balance locked at ${self.starting_balance:,.2f}")
 
     # ──────────────────────────────────────────────────────────────────
     # ACCOUNT INFO
@@ -227,16 +273,23 @@ class BravoMT5:
 
     async def get_current_price(self, symbol: str) -> float:
         if self.use_bridge:
-            tick = self.bridge_data["last_tick"].get(symbol)
-            if tick:
-                bid = float(tick.get("bid", 0))
-                ask = float(tick.get("ask", 0))
-                if bid and ask:
-                    return (bid + ask) / 2
-            # Fallback: derive mid from last known candle close
-            candles = self.bridge_data["candles"].get(symbol, [])
-            if candles:
-                return float(candles[-1].get("c", 0))
+            # Try bridge tick data first (EA connected)
+            if self._ea_connected:
+                tick = self.bridge_data["last_tick"].get(symbol)
+                if tick:
+                    bid = float(tick.get("bid", 0))
+                    ask = float(tick.get("ask", 0))
+                    if bid and ask:
+                        return (bid + ask) / 2
+                candles = self.bridge_data["candles"].get(symbol, [])
+                if candles:
+                    return float(candles[-1].get("c", 0))
+
+            # Fallback: direct feed (yfinance)
+            if self._direct_feed:
+                tick = await self._direct_feed.get_tick(symbol)
+                if tick:
+                    return float(tick.get("mid", 0))
             return 0.0
 
         tick = mt5.symbol_info_tick(symbol)
@@ -246,21 +299,39 @@ class BravoMT5:
 
     async def get_candles(self, symbol: str, interval: str = "1h", count: int = 100) -> list:
         if self.use_bridge:
-            stored = self.bridge_data["candles"].get(symbol, [])
-            if not stored:
-                return []
-            bars = stored[-count:]
-            return [
-                {
-                    "t":      b.get("t"),
-                    "open":   float(b.get("o", b.get("open", 0))),
-                    "high":   float(b.get("h", b.get("high", 0))),
-                    "low":    float(b.get("l", b.get("low", 0))),
-                    "close":  float(b.get("c", b.get("close", 0))),
-                    "volume": float(b.get("v", b.get("volume", 0))),
-                }
-                for b in bars
-            ]
+            # Try bridge candles first (EA connected)
+            if self._ea_connected:
+                stored = self.bridge_data["candles"].get(symbol, [])
+                if stored:
+                    bars = stored[-count:]
+                    return [
+                        {
+                            "t":      b.get("t"),
+                            "open":   float(b.get("o", b.get("open", 0))),
+                            "high":   float(b.get("h", b.get("high", 0))),
+                            "low":    float(b.get("l", b.get("low", 0))),
+                            "close":  float(b.get("c", b.get("close", 0))),
+                            "volume": float(b.get("v", b.get("volume", 0))),
+                        }
+                        for b in bars
+                    ]
+
+            # Fallback: direct feed (yfinance)
+            if self._direct_feed:
+                raw = await self._direct_feed.fetch_candles(symbol, interval, count)
+                if raw:
+                    return [
+                        {
+                            "t":      b.get("t"),
+                            "open":   float(b.get("o", 0)),
+                            "high":   float(b.get("h", 0)),
+                            "low":    float(b.get("l", 0)),
+                            "close":  float(b.get("c", 0)),
+                            "volume": float(b.get("v", 0)),
+                        }
+                        for b in raw
+                    ]
+            return []
 
         # Native — map interval string to MT5 timeframe
         tf_map = {
@@ -395,6 +466,67 @@ class BravoMT5:
         err = result.comment if result else mt5.last_error()
         log.error("SELL order failed: %s", err)
         return {"status": "error", "message": str(err)}
+
+    async def modify_position(self, ticket: int, sl: float = 0, tp: float = 0) -> dict:
+        if self.use_bridge:
+            order = {"action": "MODIFY", "ticket": ticket, "sl": sl, "tp": tp}
+            self.bridge_data["orders_to_execute"].append(order)
+            return {"status": "queued"}
+
+        # Native
+        positions = mt5.positions_get(ticket=ticket)
+        if not positions:
+            return {"status": "error", "message": "Position not found"}
+        
+        pos = positions[0]
+        request = {
+            "action": mt5.TRADE_ACTION_SLTP,
+            "position": ticket,
+            "symbol": pos.symbol,
+            "sl": sl if sl > 0 else pos.sl,
+            "tp": tp if tp > 0 else pos.tp,
+            "magic": self.MAGIC,
+        }
+        res = mt5.order_send(request)
+        if res and res.retcode == mt5.TRADE_RETCODE_DONE:
+            return {"status": "ok"}
+        return {"status": "error", "message": res.comment if res else str(mt5.last_error())}
+
+    async def close_partial(self, ticket: int, volume: float) -> dict:
+        if self.use_bridge:
+            order = {"action": "CLOSE_PARTIAL", "ticket": ticket, "volume": volume}
+            self.bridge_data["orders_to_execute"].append(order)
+            return {"status": "queued"}
+
+        # Native
+        positions = mt5.positions_get(ticket=ticket)
+        if not positions:
+            return {"status": "error", "message": "Position not found"}
+            
+        pos = positions[0]
+        tick = mt5.symbol_info_tick(pos.symbol)
+        if not tick:
+            return {"status": "error"}
+
+        close_type = mt5.ORDER_TYPE_SELL if pos.type == mt5.ORDER_TYPE_BUY else mt5.ORDER_TYPE_BUY
+        price = tick.bid if close_type == mt5.ORDER_TYPE_SELL else tick.ask
+
+        request = {
+            "action": mt5.TRADE_ACTION_DEAL,
+            "position": ticket,
+            "symbol": pos.symbol,
+            "volume": volume,
+            "type": close_type,
+            "price": price,
+            "deviation": 10,
+            "magic": self.MAGIC,
+            "type_time": mt5.ORDER_TIME_GTC,
+            "type_filling": mt5.ORDER_FILLING_IOC,
+        }
+        res = mt5.order_send(request)
+        if res and res.retcode == mt5.TRADE_RETCODE_DONE:
+            return {"status": "ok"}
+        return {"status": "error", "message": res.comment if res else str(mt5.last_error())}
 
     # ──────────────────────────────────────────────────────────────────
     # CLOSE ALL POSITIONS
