@@ -12,25 +12,63 @@ You are an AI Trading Assistant. The user will give you a natural language comma
 Extract the following details and return a JSON object (and ONLY a JSON object, no markdown, no backticks).
 
 Fields:
-- action: "BUY", "SELL", "CLOSE_ALL", or "CANCEL_ALL"
+- action: "BUY", "SELL", "CLOSE_ALL", "CANCEL_ALL", "MODIFY", or "CLOSE_PARTIAL"
 - symbol: the asset ticker (e.g., "EURUSD", "XAUUSD"). Must be a string. Null if not applicable.
 - risk_pct: the risk percentage (float). e.g., "risk 1%" -> 0.01. "risk 2.5%" -> 0.025. If not specified, default to 0.01.
 - sl_pips: stop loss in pips (float). e.g., "10 pip stop loss" -> 10.0. If not specified, default to 10.0.
 - tp_pips: take profit in pips (float). e.g., "20 pip tp" -> 20.0. If not specified, default to 0.0.
+- ticket: the position ticket number (int) used for MODIFY and CLOSE_PARTIAL actions.
+- volume: the trade volume to close (float) used for CLOSE_PARTIAL action.
+- sl_price: exact stop loss absolute price (float). Use if specified instead of pips.
+- tp_price: exact take profit absolute price (float). Use if specified instead of pips.
 
-Example: "Buy EURUSD risk 2% with 15 pip sl and 30 pip tp"
+Examples:
+1. "Buy EURUSD risk 2% with 15 pip sl and 30 pip tp"
 {"action": "BUY", "symbol": "EURUSD", "risk_pct": 0.02, "sl_pips": 15.0, "tp_pips": 30.0}
+
+2. "Modify position 123456 to have a new SL at 1.0800 and TP at 1.0900"
+{"action": "MODIFY", "ticket": 123456, "sl_price": 1.0800, "tp_price": 1.0900}
+
+3. "Close half of position 654321, 0.5 volume"
+{"action": "CLOSE_PARTIAL", "ticket": 654321, "volume": 0.5}
 """
 
 async def main():
-    api_key = os.getenv("OPENAI_API_KEY")
+    provider = os.getenv("LLM_PROVIDER", "openai").lower()
+
+    api_key = None
+    base_url = None
+    model = os.getenv("LLM_MODEL")
+
+    if provider == "openai":
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not model: model = "gpt-4o"
+    elif provider == "openrouter":
+        api_key = os.getenv("OPENROUTER_API_KEY")
+        base_url = "https://openrouter.ai/api/v1"
+        if not model: model = "google/gemini-2.5-pro"
+    elif provider == "groq":
+        api_key = os.getenv("GROQ_API_KEY")
+        base_url = "https://api.groq.com/openai/v1"
+        if not model: model = "llama3-70b-8192"
+    elif provider == "apifreellm":
+        api_key = os.getenv("APIFREELLM_API_KEY")
+        base_url = "https://apifreellm.com/api/v1"
+        if not model: model = "apifreellm"
+    else:
+        # Fallback to standard OpenAI config if unknown
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not model: model = "gpt-4o"
+
     if not api_key:
-        print("Error: OPENAI_API_KEY not found in .env")
+        print(f"Error: API key for provider '{provider}' not found in .env")
         return
 
-    # Using standard OpenAI endpoint, if using openrouter you would configure base_url
-    # For now, we stick to OpenAI client pointing to OpenAI.
-    client = AsyncOpenAI(api_key=api_key)
+    client_args = {"api_key": api_key}
+    if base_url:
+        client_args["base_url"] = base_url
+
+    client = AsyncOpenAI(**client_args)
     
     # Initialize exchange
     exchange = BravoMT5()
@@ -59,7 +97,7 @@ async def main():
         print("Thinking...")
         try:
             response = await client.chat.completions.create(
-                model="gpt-4o",  # or gpt-3.5-turbo
+                model=model,
                 messages=[
                     {"role": "system", "content": PROMPT},
                     {"role": "user", "content": cmd}
@@ -80,6 +118,10 @@ async def main():
             risk_pct = float(data.get("risk_pct", 0.01))
             sl_pips = float(data.get("sl_pips", 10.0))
             tp_pips = float(data.get("tp_pips", 0.0))
+            ticket = data.get("ticket")
+            volume = data.get("volume")
+            sl_price_val = data.get("sl_price")
+            tp_price_val = data.get("tp_price")
             
             print(f"Parsed Intent -> Action: {action} | Symbol: {symbol} | Risk: {risk_pct*100}% | SL: {sl_pips} pips | TP: {tp_pips} pips")
             
@@ -93,6 +135,21 @@ async def main():
                 print("Canceling all pending orders...")
                 await exchange.cancel_all_pending_orders()
                 print("Done.")
+                continue
+
+            if action == "MODIFY" and ticket is not None:
+                sl = float(sl_price_val) if sl_price_val is not None else 0.0
+                tp = float(tp_price_val) if tp_price_val is not None else 0.0
+                print(f"Modifying position {ticket} -> SL: {sl} | TP: {tp}")
+                res = await exchange.modify_position(int(ticket), sl=sl, tp=tp)
+                print(f"Result: {res}")
+                continue
+
+            if action == "CLOSE_PARTIAL" and ticket is not None and volume is not None:
+                vol = float(volume)
+                print(f"Closing {vol} volume for position {ticket}")
+                res = await exchange.close_partial(int(ticket), volume=vol)
+                print(f"Result: {res}")
                 continue
 
             if action in ["BUY", "SELL"] and symbol:
@@ -115,15 +172,15 @@ async def main():
                 tp_price = 0.0
                 
                 if action == "BUY":
-                    sl_price = price - sl_dist if sl_dist else 0.0
-                    tp_price = price + tp_dist if tp_dist else 0.0
+                    sl_price = float(sl_price_val) if sl_price_val is not None else (price - sl_dist if sl_dist else 0.0)
+                    tp_price = float(tp_price_val) if tp_price_val is not None else (price + tp_dist if tp_dist else 0.0)
                     print(f"Executing BUY: {lot_size} lots {symbol} @ ~{price:.5f} | SL: {sl_price:.5f} | TP: {tp_price:.5f}")
                     res = await exchange.place_buy_order(symbol, lot_size, sl_price, tp_price)
                     print(f"Result: {res}")
                 
                 elif action == "SELL":
-                    sl_price = price + sl_dist if sl_dist else 0.0
-                    tp_price = price - tp_dist if tp_dist else 0.0
+                    sl_price = float(sl_price_val) if sl_price_val is not None else (price + sl_dist if sl_dist else 0.0)
+                    tp_price = float(tp_price_val) if tp_price_val is not None else (price - tp_dist if tp_dist else 0.0)
                     print(f"Executing SELL: {lot_size} lots {symbol} @ ~{price:.5f} | SL: {sl_price:.5f} | TP: {tp_price:.5f}")
                     res = await exchange.place_sell_order(symbol, lot_size, sl_price, tp_price)
                     print(f"Result: {res}")
