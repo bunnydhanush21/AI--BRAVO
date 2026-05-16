@@ -1,6 +1,7 @@
 from telegram_agent import TelegramSignalAgent
+import asyncio
 
-def train_agent():
+async def train_agent():
     # Initialize the agent in offline mode
     agent = TelegramSignalAgent()
     
@@ -13,7 +14,10 @@ def train_agent():
         "BTCUSD SHORT 65000 S/L 66000 T/P 60000",
         "🔥 XAUUSD BUY NOW 🔥\nEntry: 2340\nSL: 2335\nTP: 2350",
         "SELL NAS100 @ 18500\nSTOP LOSS - 18600\nTAKE PROFIT - 18000",
-        "BUY LIMIT EURUSD 1.0500 SL 1.0400 TP 1.0600" # Advanced limit order
+        "BUY LIMIT EURUSD 1.0500 SL 1.0400 TP 1.0600", # Advanced limit order
+        "CLOSE_ALL ALL TRADES NOW",
+        "CLOSE_PARTIAL ticket 1234 volume 0.5",
+        "MODIFY 1234 TP 1.0700"
     ]
 
     print("=== 🧠 SIGNAL ANALYSIS TRAINING & VALIDATION ===")
@@ -21,7 +25,7 @@ def train_agent():
     
     for text in training_data:
         print(f"\n📨 Raw Signal:\n{text}")
-        parsed = agent.parse_signal(text)
+        parsed = await agent.parse_signal(text)
         
         if parsed:
             print(f"✅ Parsed Successfully:")
@@ -36,4 +40,4 @@ def train_agent():
     print(f"\n📊 Training Complete: {success_count}/{len(training_data)} signals understood.")
 
 if __name__ == '__main__':
-    train_agent()
+    asyncio.run(train_agent())
