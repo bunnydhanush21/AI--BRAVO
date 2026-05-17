@@ -108,6 +108,23 @@ class EventEngine:
         # Per-asset regime cache (updated each cycle)
         self._current_regimes: dict = {}
 
+        # ── Dynamic Brain Toggles ──
+        self.active_brains = {
+            "news": True,
+            "qis": True,
+            "evolution": True,
+            "ea_logic": True,
+            "telegram": True
+        }
+
+    def toggle_brain(self, brain_name: str, state: bool):
+        """Dynamically enable or disable an AI Brain subsystem at runtime."""
+        if brain_name in self.active_brains:
+            self.active_brains[brain_name] = state
+            logger.info(f"🧠 Brain {brain_name} state updated to: {state}")
+        else:
+            logger.warning(f"⚠️  Brain {brain_name} not found.")
+
         # Inter-task queues
         self.market_data_queue: asyncio.Queue = asyncio.Queue(maxsize=self.QUEUE_MAXSIZE)
         self.signal_queue:      asyncio.Queue = asyncio.Queue(maxsize=self.QUEUE_MAXSIZE)
@@ -334,7 +351,7 @@ class EventEngine:
                             pass
                     
                     ea_signals = {}
-                    if self.ea_intelligence:
+                    if self.ea_intelligence and self.active_brains.get('ea_logic'):
                         ea_signals = self.ea_intelligence.get_consensus(atlas_market_data, self._current_regimes)
 
                     self.atlas.update_context(
@@ -670,6 +687,8 @@ class EventEngine:
         logger.info("🧬 StrategyEvolutionTask started")
         while self.running:
             await asyncio.sleep(1800)  # Every 30 minutes
+            if not self.active_brains.get("evolution"):
+                continue
             try:
                 loop = asyncio.get_running_loop()
                 result = await loop.run_in_executor(
@@ -693,6 +712,8 @@ class EventEngine:
         logger.info("📊 QIS Analysis Task started")
         while self.running:
             await asyncio.sleep(900)  # Every 15 minutes
+            if not self.active_brains.get("qis"):
+                continue
             try:
                 loop = asyncio.get_running_loop()
                 report = await loop.run_in_executor(
@@ -727,6 +748,9 @@ class EventEngine:
             return
         logger.info("📰 News Intelligence Task started")
         while self.running:
+            if not self.active_brains.get("news"):
+                await asyncio.sleep(300)
+                continue
             try:
                 events = await self.news_brain.get_top_events(force_refresh=True)
                 self._news_context = await self.news_brain.get_trading_context()

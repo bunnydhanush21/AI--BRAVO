@@ -197,6 +197,8 @@ async def run_telethon_bot():
     
     @client.on(events.NewMessage)
     async def my_event_handler(event):
+        import core.engine
+
         text = event.raw_text
         parsed = await agent.parse_signal(text)
         if parsed:
