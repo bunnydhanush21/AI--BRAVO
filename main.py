@@ -124,6 +124,9 @@ def main():
     from core.safe_mode import SafeModeController
     from ai.ea_strategy_intelligence import EAStrategyIntelligence
     from ai.signal_engine import SignalEngine
+    from ai.sentiment_brain import SentimentBrain
+    from ai.macro_brain import MacroBrain
+    from ai.microstructure_brain import MicrostructureBrain
     from trading.position_manager import PositionManager
 
     memory            = TradingMemory()
@@ -139,6 +142,9 @@ def main():
     news_brain        = NewsBrain()
     ea_intelligence   = EAStrategyIntelligence()
     signal_engine     = SignalEngine()
+    sentiment_brain   = SentimentBrain()
+    macro_brain       = MacroBrain()
+    microstructure_brain = MicrostructureBrain()
     safe_mode         = SafeModeController()
     position_manager  = PositionManager(exchange)
 
@@ -214,6 +220,9 @@ def main():
         signal_engine=signal_engine,
         safe_mode=safe_mode,
         position_manager=position_manager,
+        sentiment_brain=sentiment_brain,
+        macro_brain=macro_brain,
+        microstructure_brain=microstructure_brain,
     )
 
     # Expose engine to dashboard for Start/Stop control

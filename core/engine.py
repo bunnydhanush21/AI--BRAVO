@@ -74,7 +74,8 @@ class EventEngine:
                  quant_intelligence=None, news_brain=None,
                  event_log=None, guard_pipeline=None, heartbeat=None,
                  ea_intelligence=None, signal_engine=None,
-                 safe_mode=None, position_manager=None):
+                 safe_mode=None, position_manager=None,
+                 sentiment_brain=None, macro_brain=None, microstructure_brain=None):
         self.exchange  = exchange
         self.atlas     = atlas
         self.ensemble  = ensemble
@@ -99,6 +100,9 @@ class EventEngine:
         self.signal_engine      = signal_engine
         self.safe_mode          = safe_mode
         self.position_manager   = position_manager
+        self.sentiment_brain    = sentiment_brain
+        self.macro_brain        = macro_brain
+        self.microstructure_brain = microstructure_brain
 
         # Cached news context (refreshed by _news_fetch_task)
         self._news_context: str = ""
@@ -114,8 +118,15 @@ class EventEngine:
             "qis": True,
             "evolution": True,
             "ea_logic": True,
-            "telegram": True
+            "telegram": True,
+            "sentiment": True,
+            "macro": True,
+            "microstructure": True
         }
+
+        self._sentiment_context = ""
+        self._macro_context = ""
+        self._microstructure_context = ""
 
     def toggle_brain(self, brain_name: str, state: bool):
         """Dynamically enable or disable an AI Brain subsystem at runtime."""
@@ -360,6 +371,9 @@ class EventEngine:
                         performance_summary=perf,
                         news_context=self._news_context or None,
                         ea_consensus=ea_signals or None,
+                        sentiment_context=self._sentiment_context or None,
+                        macro_context=self._macro_context or None,
+                        microstructure_context=self._microstructure_context or None,
                     )
 
                 # ── LLM call — offloaded so event loop is never blocked ──
@@ -766,6 +780,51 @@ class EventEngine:
                 logger.error("News fetch error: %s", exc)
             await asyncio.sleep(300)  # Every 5 minutes
 
+    async def _sentiment_fetch_task(self):
+        """Periodic sentiment analysis fetch."""
+        if not self.sentiment_brain:
+            return
+        logger.info("🎭 Sentiment Brain Task started")
+        while self.running:
+            if not self.active_brains.get("sentiment"):
+                await asyncio.sleep(120)
+                continue
+            try:
+                self._sentiment_context = await self.sentiment_brain.get_market_sentiment_context()
+            except Exception as exc:
+                logger.error("Sentiment fetch error: %s", exc)
+            await asyncio.sleep(120)
+
+    async def _macro_fetch_task(self):
+        """Periodic macro calendar check."""
+        if not self.macro_brain:
+            return
+        logger.info("📅 Macro Brain Task started")
+        while self.running:
+            if not self.active_brains.get("macro"):
+                await asyncio.sleep(60)
+                continue
+            try:
+                self._macro_context = await self.macro_brain.get_macro_context()
+            except Exception as exc:
+                logger.error("Macro fetch error: %s", exc)
+            await asyncio.sleep(60)
+
+    async def _microstructure_fetch_task(self):
+        """Fast periodic orderbook checking."""
+        if not self.microstructure_brain:
+            return
+        logger.info("⚡ Microstructure Brain Task started")
+        while self.running:
+            if not self.active_brains.get("microstructure"):
+                await asyncio.sleep(5)
+                continue
+            try:
+                self._microstructure_context = await self.microstructure_brain.get_microstructure_context()
+            except Exception as exc:
+                logger.error("Microstructure fetch error: %s", exc)
+            await asyncio.sleep(5)
+
     async def run(self):
         """Launch all tasks concurrently."""
         tasks = [
@@ -787,6 +846,18 @@ class EventEngine:
         if self.news_brain:
             tasks.append(asyncio.create_task(
                 self._news_fetch_task(), name="NewsFetch"
+            ))
+        if self.sentiment_brain:
+            tasks.append(asyncio.create_task(
+                self._sentiment_fetch_task(), name="SentimentFetch"
+            ))
+        if self.macro_brain:
+            tasks.append(asyncio.create_task(
+                self._macro_fetch_task(), name="MacroFetch"
+            ))
+        if self.microstructure_brain:
+            tasks.append(asyncio.create_task(
+                self._microstructure_fetch_task(), name="MicroFetch"
             ))
         if self.heartbeat:
             def _get_hb_state():
