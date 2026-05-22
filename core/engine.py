@@ -128,14 +128,6 @@ class EventEngine:
         self._macro_context = ""
         self._microstructure_context = ""
 
-    def toggle_brain(self, brain_name: str, state: bool):
-        """Dynamically enable or disable an AI Brain subsystem at runtime."""
-        if brain_name in self.active_brains:
-            self.active_brains[brain_name] = state
-            logger.info(f"🧠 Brain {brain_name} state updated to: {state}")
-        else:
-            logger.warning(f"⚠️  Brain {brain_name} not found.")
-
         # Inter-task queues
         self.market_data_queue: asyncio.Queue = asyncio.Queue(maxsize=self.QUEUE_MAXSIZE)
         self.signal_queue:      asyncio.Queue = asyncio.Queue(maxsize=self.QUEUE_MAXSIZE)
@@ -159,6 +151,14 @@ class EventEngine:
         # Diary paths
         self.diary_path     = "diary.jsonl"
         self.decisions_path = "decisions.jsonl"
+
+    def toggle_brain(self, brain_name: str, state: bool):
+        """Dynamically enable or disable an AI Brain subsystem at runtime."""
+        if brain_name in self.active_brains:
+            self.active_brains[brain_name] = state
+            logger.info(f"🧠 Brain {brain_name} state updated to: {state}")
+        else:
+            logger.warning(f"⚠️  Brain {brain_name} not found.")
 
     # ── Public Control ──────────────────────────────────────────────
     def stop(self):
@@ -363,7 +363,11 @@ class EventEngine:
                     
                     ea_signals = {}
                     if self.ea_intelligence and self.active_brains.get('ea_logic'):
-                        ea_signals = self.ea_intelligence.get_consensus(atlas_market_data, self._current_regimes)
+                        for ast, features in atlas_market_data.items():
+                            ast_regime = self._current_regimes.get(ast) if self._current_regimes else None
+                            ea_signals[ast] = self.ea_intelligence.evaluate(
+                                features.get("indicators", {}), ast_regime, ast
+                            )
 
                     self.atlas.update_context(
                         regime_context=self._current_regimes or None,

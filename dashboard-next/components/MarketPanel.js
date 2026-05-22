@@ -33,7 +33,22 @@ export default function MarketPanel({ asset }) {
     const fetchCandles = async () => {
       try {
         const res = await fetch(`/api/candles/${symbol}?interval=${timeframe}`);
-        const data = await res.json();
+        if (!res.ok) {
+          console.warn(`Candles API returned ${res.status}`);
+          if (isMounted) setLoading(false);
+          return;
+        }
+        const text = await res.text();
+        if (!text || text.trim().length === 0) {
+          if (isMounted) setLoading(false);
+          return;
+        }
+        let data;
+        try { data = JSON.parse(text); } catch { 
+          console.warn("Candles API returned non-JSON:", text.slice(0, 100));
+          if (isMounted) setLoading(false);
+          return;
+        }
         if (data && Array.isArray(data)) {
           const formattedCandles = [];
           const formattedVolume = [];

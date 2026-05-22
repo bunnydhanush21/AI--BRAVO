@@ -38,6 +38,11 @@ class ATLASStrategy:
         self._regime_context = None
         self._ai_params = None
         self._performance_summary = None
+        self._news_context = ""
+        self._ea_consensus = {}
+        self._sentiment_context = ""
+        self._macro_context = ""
+        self._microstructure_context = ""
 
         # Default model selection per provider
         self._model = model or {
