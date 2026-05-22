@@ -362,20 +362,12 @@ class EventEngine:
                             pass
                     
                     ea_signals = {}
-<<<<<<< Updated upstream
                     if self.ea_intelligence and self.active_brains.get('ea_logic'):
                         for ast, features in atlas_market_data.items():
                             ast_regime = self._current_regimes.get(ast) if self._current_regimes else None
                             ea_signals[ast] = self.ea_intelligence.evaluate(
                                 features.get("indicators", {}), ast_regime, ast
                             )
-
-=======
-                    if self.ea_intelligence:
-                        for ast, features in atlas_market_data.items():
-                            ast_regime = self._current_regimes.get(ast) if self._current_regimes else None
-                            ea_signals[ast] = self.ea_intelligence.evaluate(features, ast_regime, ast)
->>>>>>> Stashed changes
                     self.atlas.update_context(
                         regime_context=self._current_regimes or None,
                         ai_params=params,
