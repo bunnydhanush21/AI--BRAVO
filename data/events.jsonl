@@ -27,3 +27,5 @@
 {"seq": 27, "ts": 1777727810.797179, "type": "heartbeat.alert", "payload": {"status": "CHAT_YES", "reason": "2 alerts", "content": "\ud83e\udec0 HEARTBEAT ALERT\n  \u2022 \ud83d\udcf0 Newsquawk Week Ahead: US NFP, ISM Services PMI, RBA, Canadian jobs and OPEC+ [MACRO]\n  \u2022 \ud83d\udcf0 Senators Warren, Wyden press Tether and Commerce Secretary Lutnick over loan to  [GEO]"}}
 {"seq": 28, "ts": 1777733210.7982621, "type": "heartbeat.alert", "payload": {"status": "CHAT_YES", "reason": "2 alerts", "content": "\ud83e\udec0 HEARTBEAT ALERT\n  \u2022 \ud83d\udcf0 Newsquawk Week Ahead: US NFP, ISM Services PMI, RBA, Canadian jobs and OPEC+ [MACRO]\n  \u2022 \ud83d\udcf0 Fed's Logan: Fed should not give guidance implying easing right now [CENTRAL_BANK]"}}
 {"seq": 29, "ts": 1778699752.151096, "type": "system.start", "payload": {"mode": null}}
+{"seq": 30, "ts": 1779485286.7156422, "type": "system.start", "payload": {"mode": null}}
+{"seq": 31, "ts": 1779485990.888261, "type": "system.start", "payload": {"mode": null}}

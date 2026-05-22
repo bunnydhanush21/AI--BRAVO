@@ -74,7 +74,8 @@ class EventEngine:
                  quant_intelligence=None, news_brain=None,
                  event_log=None, guard_pipeline=None, heartbeat=None,
                  ea_intelligence=None, signal_engine=None,
-                 safe_mode=None, position_manager=None):
+                 safe_mode=None, position_manager=None,
+                 sentiment_brain=None, macro_brain=None, microstructure_brain=None):
         self.exchange  = exchange
         self.atlas     = atlas
         self.ensemble  = ensemble
@@ -99,6 +100,9 @@ class EventEngine:
         self.signal_engine      = signal_engine
         self.safe_mode          = safe_mode
         self.position_manager   = position_manager
+        self.sentiment_brain    = sentiment_brain
+        self.macro_brain        = macro_brain
+        self.microstructure_brain = microstructure_brain
 
         # Cached news context (refreshed by _news_fetch_task)
         self._news_context: str = ""
@@ -107,6 +111,22 @@ class EventEngine:
 
         # Per-asset regime cache (updated each cycle)
         self._current_regimes: dict = {}
+
+        # ── Dynamic Brain Toggles ──
+        self.active_brains = {
+            "news": True,
+            "qis": True,
+            "evolution": True,
+            "ea_logic": True,
+            "telegram": True,
+            "sentiment": True,
+            "macro": True,
+            "microstructure": True
+        }
+
+        self._sentiment_context = ""
+        self._macro_context = ""
+        self._microstructure_context = ""
 
         # Inter-task queues
         self.market_data_queue: asyncio.Queue = asyncio.Queue(maxsize=self.QUEUE_MAXSIZE)
@@ -131,6 +151,14 @@ class EventEngine:
         # Diary paths
         self.diary_path     = "diary.jsonl"
         self.decisions_path = "decisions.jsonl"
+
+    def toggle_brain(self, brain_name: str, state: bool):
+        """Dynamically enable or disable an AI Brain subsystem at runtime."""
+        if brain_name in self.active_brains:
+            self.active_brains[brain_name] = state
+            logger.info(f"🧠 Brain {brain_name} state updated to: {state}")
+        else:
+            logger.warning(f"⚠️  Brain {brain_name} not found.")
 
     # ── Public Control ──────────────────────────────────────────────
     def stop(self):
@@ -334,8 +362,12 @@ class EventEngine:
                             pass
                     
                     ea_signals = {}
-                    if self.ea_intelligence:
-                        ea_signals = self.ea_intelligence.get_consensus(atlas_market_data, self._current_regimes)
+                    if self.ea_intelligence and self.active_brains.get('ea_logic'):
+                        for ast, features in atlas_market_data.items():
+                            ast_regime = self._current_regimes.get(ast) if self._current_regimes else None
+                            ea_signals[ast] = self.ea_intelligence.evaluate(
+                                features.get("indicators", {}), ast_regime, ast
+                            )
 
                     self.atlas.update_context(
                         regime_context=self._current_regimes or None,
@@ -343,6 +375,9 @@ class EventEngine:
                         performance_summary=perf,
                         news_context=self._news_context or None,
                         ea_consensus=ea_signals or None,
+                        sentiment_context=self._sentiment_context or None,
+                        macro_context=self._macro_context or None,
+                        microstructure_context=self._microstructure_context or None,
                     )
 
                 # ── LLM call — offloaded so event loop is never blocked ──
@@ -670,6 +705,8 @@ class EventEngine:
         logger.info("🧬 StrategyEvolutionTask started")
         while self.running:
             await asyncio.sleep(1800)  # Every 30 minutes
+            if not self.active_brains.get("evolution"):
+                continue
             try:
                 loop = asyncio.get_running_loop()
                 result = await loop.run_in_executor(
@@ -693,6 +730,8 @@ class EventEngine:
         logger.info("📊 QIS Analysis Task started")
         while self.running:
             await asyncio.sleep(900)  # Every 15 minutes
+            if not self.active_brains.get("qis"):
+                continue
             try:
                 loop = asyncio.get_running_loop()
                 report = await loop.run_in_executor(
@@ -727,6 +766,9 @@ class EventEngine:
             return
         logger.info("📰 News Intelligence Task started")
         while self.running:
+            if not self.active_brains.get("news"):
+                await asyncio.sleep(300)
+                continue
             try:
                 events = await self.news_brain.get_top_events(force_refresh=True)
                 self._news_context = await self.news_brain.get_trading_context()
@@ -741,6 +783,51 @@ class EventEngine:
             except Exception as exc:
                 logger.error("News fetch error: %s", exc)
             await asyncio.sleep(300)  # Every 5 minutes
+
+    async def _sentiment_fetch_task(self):
+        """Periodic sentiment analysis fetch."""
+        if not self.sentiment_brain:
+            return
+        logger.info("🎭 Sentiment Brain Task started")
+        while self.running:
+            if not self.active_brains.get("sentiment"):
+                await asyncio.sleep(120)
+                continue
+            try:
+                self._sentiment_context = await self.sentiment_brain.get_market_sentiment_context()
+            except Exception as exc:
+                logger.error("Sentiment fetch error: %s", exc)
+            await asyncio.sleep(120)
+
+    async def _macro_fetch_task(self):
+        """Periodic macro calendar check."""
+        if not self.macro_brain:
+            return
+        logger.info("📅 Macro Brain Task started")
+        while self.running:
+            if not self.active_brains.get("macro"):
+                await asyncio.sleep(60)
+                continue
+            try:
+                self._macro_context = await self.macro_brain.get_macro_context()
+            except Exception as exc:
+                logger.error("Macro fetch error: %s", exc)
+            await asyncio.sleep(60)
+
+    async def _microstructure_fetch_task(self):
+        """Fast periodic orderbook checking."""
+        if not self.microstructure_brain:
+            return
+        logger.info("⚡ Microstructure Brain Task started")
+        while self.running:
+            if not self.active_brains.get("microstructure"):
+                await asyncio.sleep(5)
+                continue
+            try:
+                self._microstructure_context = await self.microstructure_brain.get_microstructure_context()
+            except Exception as exc:
+                logger.error("Microstructure fetch error: %s", exc)
+            await asyncio.sleep(5)
 
     async def run(self):
         """Launch all tasks concurrently."""
@@ -763,6 +850,18 @@ class EventEngine:
         if self.news_brain:
             tasks.append(asyncio.create_task(
                 self._news_fetch_task(), name="NewsFetch"
+            ))
+        if self.sentiment_brain:
+            tasks.append(asyncio.create_task(
+                self._sentiment_fetch_task(), name="SentimentFetch"
+            ))
+        if self.macro_brain:
+            tasks.append(asyncio.create_task(
+                self._macro_fetch_task(), name="MacroFetch"
+            ))
+        if self.microstructure_brain:
+            tasks.append(asyncio.create_task(
+                self._microstructure_fetch_task(), name="MicroFetch"
             ))
         if self.heartbeat:
             def _get_hb_state():
