@@ -35,6 +35,7 @@ class ATLASStrategy:
 
         # Build initial system prompt (will be rebuilt with live context)
         self.system_prompt = build_trading_system_prompt()
+<<<<<<< Updated upstream
         self._regime_context = None
         self._ai_params = None
         self._performance_summary = None
@@ -43,6 +44,13 @@ class ATLASStrategy:
         self._sentiment_context = ""
         self._macro_context = ""
         self._microstructure_context = ""
+=======
+        self._regime_context = {}
+        self._ai_params = {}
+        self._performance_summary = {}
+        self._news_context = ""
+        self._ea_consensus = {}
+>>>>>>> Stashed changes
 
         # Default model selection per provider
         self._model = model or {
@@ -60,8 +68,12 @@ class ATLASStrategy:
 
     def update_context(self, regime_context: dict = None, ai_params: dict = None,
                        performance_summary: dict = None, news_context: str = None,
+<<<<<<< Updated upstream
                        ea_consensus: dict = None, sentiment_context: str = None,
                        macro_context: str = None, microstructure_context: str = None):
+=======
+                       ea_consensus: dict = None):
+>>>>>>> Stashed changes
         """Update the live intelligence context. Called by the engine each cycle."""
         changed = False
         if regime_context is not None:
@@ -76,17 +88,22 @@ class ATLASStrategy:
             self._news_context = news_context
         if ea_consensus is not None:
             self._ea_consensus = ea_consensus
+<<<<<<< Updated upstream
         if sentiment_context is not None:
             self._sentiment_context = sentiment_context
         if macro_context is not None:
             self._macro_context = macro_context
         if microstructure_context is not None:
             self._microstructure_context = microstructure_context
+=======
+            changed = True
+>>>>>>> Stashed changes
         if changed:
             # Rebuild system prompt with latest regime + self-improvement params
             self.system_prompt = build_trading_system_prompt(
                 regime_context=self._regime_context,
                 ai_params=self._ai_params,
+                ea_consensus=self._ea_consensus,
             )
             if hasattr(self, '_sentiment_context') and self._sentiment_context:
                 self.system_prompt += f"\n\n[MARKET SENTIMENT]\n{self._sentiment_context}"

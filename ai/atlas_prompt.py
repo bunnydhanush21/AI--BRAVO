@@ -186,12 +186,13 @@ Using the provided market context:
 }
 
 
-def build_trading_system_prompt(regime_context: dict = None, ai_params: dict = None):
+def build_trading_system_prompt(regime_context: dict = None, ai_params: dict = None, ea_consensus: dict = None):
     """Build the full ATLAS system prompt for the perpetuals trading context.
     
     Args:
         regime_context: Current market regime data from RegimeDetector
         ai_params: Current self-improvement parameters from SelfImprover
+        ea_consensus: Current EA consensus signals per asset
     """
     # Dynamic confidence threshold from self-improver
     min_conf = (ai_params or {}).get("confidence_threshold", 60)
@@ -213,12 +214,18 @@ ADAPT YOUR ANALYSIS to the current regime:
 - LOW_LIQUIDITY: Prefer limit orders, reduce size, raise confidence bar
 """
 
-    # EA catalog section
+    # EA catalog & consensus section
     ea_catalog_section = ""
     try:
         from ai.ea_strategy_intelligence import EAStrategyIntelligence
         _ea_intel = EAStrategyIntelligence()
         ea_catalog_section = "\n" + _ea_intel.get_ea_catalog_prompt() + "\n"
+        
+        if ea_consensus:
+            ea_catalog_section += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nLIVE EA CONSENSUS\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            for ast, cons in ea_consensus.items():
+                if cons and "ea_summary" in cons:
+                    ea_catalog_section += cons["ea_summary"] + "\n\n"
     except Exception:
         pass
 
