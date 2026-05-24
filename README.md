@@ -16,6 +16,9 @@ AI Bravo is a state-of-the-art, high-performance event-driven algorithmic tradin
 
 Designed for both live prop-firm/personal execution (on Windows) and realistic latency-simulated backtesting/paper-trading (on macOS and Linux), AI Bravo provides a comprehensive suite of AI brains, portfolio guards, risk systems, a Web UI dashboard, and native **Model Context Protocol (MCP)** integration to interface with external agents like **NousResearch Hermes**.
 
+## 📊 Live Dashboard Preview
+![AI Bravo Dashboard Interface](/Users/dhanush/.gemini/antigravity-ide/brain/5e16e77d-227e-49d4-b008-b411e2032492/ai_bravo_dashboard_mockup_1779631909911.png)
+
 ---
 
 ## ── System Architecture ──
