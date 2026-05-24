@@ -279,6 +279,30 @@ AI Bravo contains a built-in FastMCP Server that starts on port `8080` when laun
 
 ---
 
+## ── Freqtrade SQLite Visual Dashboard ──
+
+The project contains a standalone, lightweight visual dashboard to monitor historical Freqtrade databases, stream live price data, and overlay Telegram signals parsed by LLMs and VL-JEPA.
+
+### Layout & Indicator Features:
+- **Responsive Multi-Chart**: Toggle split-screen viewing between 1, 2, or 4 charts.
+- **Crypto & Stock Data Feeds**: Streams crypto prices directly from Binance WebSockets and stocks via Yahoo Finance (`yfinance`).
+- **Indicator Overlays**: Toggle Bollinger Bands, RSI, MACD, Volume Profile, and Fair Value Gaps (FVG).
+- **Telegram Signal Overlay**: Visually maps trade entries/exits and incoming Telegram alerts directly on chart canvases.
+
+### Launching the Dashboard:
+1. Generate test database:
+   ```bash
+   python3 freqtrade_dashboard/mock_db.py
+   ```
+2. Start the local server:
+   ```bash
+   python3 freqtrade_dashboard/server.py --db mock_freqtrade.sqlite
+   ```
+3. Open in browser:
+   **http://127.0.0.1:8000**
+
+---
+
 ## ── Safety & Emergency Controls ──
 - **Safe Mode**: Can be triggered by sending `STOP` to the dashboard API, which immediately pauses the EventEngine and closes active trades if configured.
 - **Drawdown Breaker**: If equity drops below the 5% threshold, `EquityMonitor` activates a locking mechanism that blocks new trading cycles.
