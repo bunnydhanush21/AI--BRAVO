@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Freqtrade SQLite Visual Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+    <!-- TradingView Lightweight Charts CDN -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+    <header class="app-header">
+        <div class="logo-container">
+            <span class="logo-icon">📊</span>
+            <div class="logo-text">
+                <h1>Freqtrade Visual</h1>
+                <span>SQLite AI Agent Dashboard</span>
+            </div>
+        </div>
+        
+        <div class="layout-controls">
+            <span class="control-label">LAYOUT:</span>
+            <button class="layout-btn active" data-layout="1">1 Chart</button>
+            <button class="layout-btn" data-layout="2">2 Split</button>
+            <button class="layout-btn" data-layout="4">4 Grid</button>
+        </div>
+
+        <div class="status-indicator">
+            <span class="status-dot online"></span>
+            <span class="status-text">Local Server Connected</span>
+        </div>
+    </header>
+
+    <main class="app-layout">
+        <!-- Sidebar Controls -->
+        <aside class="settings-sidebar card">
+            <h2>Chart Config</h2>
+            <div class="config-group">
+                <label>Technical Indicators</label>
+                <div class="indicator-toggles">
+                    <label class="toggle-container">
+                        <input type="checkbox" id="toggle-bb" checked>
+                        <span class="toggle-label">Bollinger Bands</span>
+                    </label>
+                    <label class="toggle-container">
+                        <input type="checkbox" id="toggle-rsi" checked>
+                        <span class="toggle-label">RSI Panel</span>
+                    </label>
+                    <label class="toggle-container">
+                        <input type="checkbox" id="toggle-macd">
+                        <span class="toggle-label">MACD Panel</span>
+                    </label>
+                    <label class="toggle-container">
+                        <input type="checkbox" id="toggle-volume-profile">
+                        <span class="toggle-label">Volume Profile</span>
+                    </label>
+                    <label class="toggle-container">
+                        <input type="checkbox" id="toggle-fvg" checked>
+                        <span class="toggle-label">Fair Value Gaps (FVG)</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="config-group">
+                <label>Overlay Toggles</label>
+                <div class="indicator-toggles">
+                    <label class="toggle-container">
+                        <input type="checkbox" id="toggle-trades" checked>
+                        <span class="toggle-label">Freqtrade Trades</span>
+                    </label>
+                    <label class="toggle-container">
+                        <input type="checkbox" id="toggle-signals" checked>
+                        <span class="toggle-label">Telegram Signals</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="config-group">
+                <label>Simulator Order Placement</label>
+                <p class="help-text">Simulate sending a signal from Telegram to test overlay markers.</p>
+                <div class="signal-simulator">
+                    <select id="sim-symbol">
+                        <option value="BTC/USDT">BTC/USDT</option>
+                        <option value="ETH/USDT">ETH/USDT</option>
+                        <option value="AAPL">AAPL (Stock)</option>
+                    </select>
+                    <select id="sim-action">
+                        <option value="BUY">BUY</option>
+                        <option value="SELL">SELL</option>
+                    </select>
+                    <input type="number" id="sim-price" placeholder="Trigger Price" step="any">
+                    <button id="btn-send-signal" class="btn-primary">Post Telegram Signal</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Charting Workspace -->
+        <section class="charts-workspace">
+            <div class="charts-container layout-1" id="charts-grid">
+                <!-- Chart 1 -->
+                <div class="chart-wrapper active" id="wrapper-chart-1" data-chart-id="1">
+                    <div class="chart-header">
+                        <input type="text" class="symbol-input" id="symbol-1" value="BTC/USDT">
+                        <select class="timeframe-select" id="tf-1">
+                            <option value="5m">5m</option>
+                            <option value="15m">15m</option>
+                            <option value="1h" selected>1h</option>
+                            <option value="1d">1d</option>
+                        </select>
+                        <span class="live-feed-badge">LIVE FEED</span>
+                    </div>
+                    <div class="chart-area" id="chart-container-1"></div>
+                    <div class="rsi-area" id="rsi-container-1"></div>
+                    <div class="macd-area" id="macd-container-1"></div>
+                </div>
+
+                <!-- Chart 2 -->
+                <div class="chart-wrapper" id="wrapper-chart-2" data-chart-id="2">
+                    <div class="chart-header">
+                        <input type="text" class="symbol-input" id="symbol-2" value="ETH/USDT">
+                        <select class="timeframe-select" id="tf-2">
+                            <option value="5m">5m</option>
+                            <option value="15m">15m</option>
+                            <option value="1h" selected>1h</option>
+                            <option value="1d">1d</option>
+                        </select>
+                        <span class="live-feed-badge">LIVE FEED</span>
+                    </div>
+                    <div class="chart-area" id="chart-container-2"></div>
+                    <div class="rsi-area" id="rsi-container-2"></div>
+                    <div class="macd-area" id="macd-container-2"></div>
+                </div>
+
+                <!-- Chart 3 -->
+                <div class="chart-wrapper" id="wrapper-chart-3" data-chart-id="3">
+                    <div class="chart-header">
+                        <input type="text" class="symbol-input" id="symbol-3" value="AAPL">
+                        <select class="timeframe-select" id="tf-3">
+                            <option value="5m">5m</option>
+                            <option value="15m">15m</option>
+                            <option value="1h" selected>1h</option>
+                            <option value="1d">1d</option>
+                        </select>
+                        <span class="live-feed-badge">LIVE FEED</span>
+                    </div>
+                    <div class="chart-area" id="chart-container-3"></div>
+                    <div class="rsi-area" id="rsi-container-3"></div>
+                    <div class="macd-area" id="macd-container-3"></div>
+                </div>
+
+                <!-- Chart 4 -->
+                <div class="chart-wrapper" id="wrapper-chart-4" data-chart-id="4">
+                    <div class="chart-header">
+                        <input type="text" class="symbol-input" id="symbol-4" value="BTC/USDT">
+                        <select class="timeframe-select" id="tf-4">
+                            <option value="5m">5m</option>
+                            <option value="15m">15m</option>
+                            <option value="1h" selected>1h</option>
+                            <option value="1d">1d</option>
+                        </select>
+                        <span class="live-feed-badge">LIVE FEED</span>
+                    </div>
+                    <div class="chart-area" id="chart-container-4"></div>
+                    <div class="rsi-area" id="rsi-container-4"></div>
+                    <div class="macd-area" id="macd-container-4"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Bottom Data Tables -->
+    <footer class="app-tables-container card">
+        <div class="tabs-header">
+            <button class="tab-btn active" data-tab="active-positions">Active Positions</button>
+            <button class="tab-btn" data-tab="trade-history">Trade History</button>
+            <button class="tab-btn" data-tab="telegram-logs">Parsed Telegram Signals</button>
+        </div>
+        <div class="tab-content active" id="tab-active-positions">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Symbol</th>
+                        <th>Open Date</th>
+                        <th>Strategy</th>
+                        <th>Entry Price</th>
+                        <th>Current Price</th>
+                        <th>Profit %</th>
+                        <th>Enter Tag</th>
+                    </tr>
+                </thead>
+                <tbody id="active-positions-rows">
+                    <tr><td colspan="8" class="text-center">Loading open positions...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="tab-content" id="tab-trade-history">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Symbol</th>
+                        <th>Open Date</th>
+                        <th>Close Date</th>
+                        <th>Strategy</th>
+                        <th>Entry Price</th>
+                        <th>Exit Price</th>
+                        <th>Profit %</th>
+                        <th>Exit Reason</th>
+                    </tr>
+                </thead>
+                <tbody id="trade-history-rows">
+                    <tr><td colspan="9" class="text-center">Loading trade history...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="tab-content" id="tab-telegram-logs">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Symbol</th>
+                        <th>Action</th>
+                        <th>Price</th>
+                        <th>Parsed Message Content</th>
+                    </tr>
+                </thead>
+                <tbody id="telegram-signals-rows">
+                    <tr><td colspan="5" class="text-center">Loading signals...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </footer>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
