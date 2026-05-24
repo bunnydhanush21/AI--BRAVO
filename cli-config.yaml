@@ -1,0 +1,5 @@
+mcp_servers:
+  aibravo:
+    url: http://127.0.0.1:8080/sse
+    timeout: 120
+    connect_timeout: 60

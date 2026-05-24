@@ -229,6 +229,12 @@ def main():
 
     async def boot():
         tasks = [asyncio.create_task(engine.run(), name="Engine")]
+        
+        # Start MCP Server in a background thread so it doesn't block the async loop
+        from mcp_server import run_mcp_server
+        loop = asyncio.get_running_loop()
+        tasks.append(loop.run_in_executor(None, run_mcp_server, exchange, "0.0.0.0", 8080))
+        
         if mode == "mt5":
             from dashboard.fastapi_server import create_app
             import uvicorn
