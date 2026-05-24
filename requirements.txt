@@ -14,6 +14,8 @@ joblib
 eth-account
 websocket-client
 Flask
+flask-cors
 Flask-SocketIO
 eventlet
 numba
+fastmcp

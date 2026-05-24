@@ -72,3 +72,5 @@
 {"seq": 68, "ts": 1779463555.085056, "type": "heartbeat.alert", "payload": {"status": "CHAT_YES", "reason": "2 alerts", "content": "\ud83e\udec0 HEARTBEAT ALERT\n  \u2022 \ud83d\udcf0 Japanese Yen: Tokyo CPI and intervention data watched \u2013 Deutsche Bank [MACRO]\n  \u2022 \ud83d\udcf0 Fed\u2019s Waller: \"crazy\" to talk about rate cuts in near term [CENTRAL_BANK]"}}
 {"seq": 69, "ts": 1779470755.14264, "type": "heartbeat.alert", "payload": {"status": "CHAT_YES", "reason": "2 alerts", "content": "\ud83e\udec0 HEARTBEAT ALERT\n  \u2022 \ud83d\udcf0 Fed\u2019s Waller: \"crazy\" to talk about rate cuts in near term [CENTRAL_BANK]\n  \u2022 \ud83d\udcf0 Eurozone: Weak PMIs and higher inflation forecasts \u2013 Rabobank [MACRO]"}}
 >>>>>>> Stashed changes
+{"seq": 70, "ts": 1779613788.960621, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 71, "ts": 1779613789.244673, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}

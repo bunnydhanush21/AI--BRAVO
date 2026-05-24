@@ -54,6 +54,7 @@ def main():
     parser.add_argument("--provider", type=str, default=None)
     parser.add_argument("--model",    type=str, default=None)
     parser.add_argument("--firm",     type=str, default=None)
+    parser.add_argument("--mcp",      action="store_true", help="Start the MCP Server")
     args = parser.parse_args()
 
     mode = args.mode or CONFIG.get("mode", "perps")
@@ -91,10 +92,13 @@ def main():
         risk_singleton.risk_mgr = risk_mgr
         logging.info(f"Prop firm rules loaded: {risk_mgr.firm_name}")
 
-        # Start dashboard in a background thread (non-blocking)
-        from dashboard.server import start_app
-        import threading
-        threading.Thread(target=start_app, daemon=True).start()
+        # Remove dashboard thread startup from here - will be handled in async boot
+        # Start MCP Server in a background thread
+        if getattr(args, "mcp", False):
+            logging.info("Starting MCP Server on port 8080...")
+            from mcp_server import run_mcp_server
+            threading.Thread(target=run_mcp_server, args=(exchange, "0.0.0.0", 8080), daemon=True).start()
+
 
     else:
         exchange = BravoExchange()
@@ -119,15 +123,19 @@ def main():
     from ai.quant_intelligence import QuantIntelligenceSystem
     from ai.news_brain import NewsBrain
     from core.event_log import EventLog
-    from core.guard_pipeline import create_default_pipeline
     from core.heartbeat import Heartbeat, HeartbeatConfig
     from core.safe_mode import SafeModeController
     from ai.ea_strategy_intelligence import EAStrategyIntelligence
-    from ai.signal_engine import SignalEngine
     from ai.sentiment_brain import SentimentBrain
     from ai.macro_brain import MacroBrain
     from ai.microstructure_brain import MicrostructureBrain
     from trading.position_manager import PositionManager
+    
+    # New AI Components
+    from ai.position_sizer import PositionSizer
+    from ai.timeframe_analyzer import TimeframeAnalyzer
+    from core.equity_monitor import EquityMonitor
+    from ai.model_monitor import ModelMonitor
 
     memory            = TradingMemory()
     analyzer          = TradeAnalyzer(memory)
@@ -141,12 +149,16 @@ def main():
     )
     news_brain        = NewsBrain()
     ea_intelligence   = EAStrategyIntelligence()
-    signal_engine     = SignalEngine()
     sentiment_brain   = SentimentBrain()
     macro_brain       = MacroBrain()
     microstructure_brain = MicrostructureBrain()
     safe_mode         = SafeModeController()
     position_manager  = PositionManager(exchange)
+    
+    position_sizer    = PositionSizer(analyzer)
+    timeframe_analyzer = TimeframeAnalyzer()
+    equity_monitor    = EquityMonitor(memory)
+    model_monitor     = ModelMonitor(memory)
 
     # Re-init risk_mgr with news_brain now available (FundingPips needs it)
     if mode == "mt5" and risk_mgr is not None:
@@ -159,22 +171,7 @@ def main():
         except Exception as exc:
             logging.warning("Risk mgr news_brain re-init failed: %s", exc)
     event_log         = EventLog()
-    from core.guard_pipeline import (
-        GuardPipeline, MaxPositionSizeGuard, CooldownGuard,
-        MaxOpenPositionsGuard, DrawdownGuard, SpreadGuard,
-        SessionTimeGuard, SymbolWhitelistGuard,
-    )
-    from risk.fundingpips_protection import FundingPipsGuard
-    _fp_guards = []
-    try:
-        from risk.fundingpips_protection import FundingPipsGuard
-        if risk_mgr and hasattr(risk_mgr, '_fp_protection') and risk_mgr._fp_protection:
-            _fp_guards = [FundingPipsGuard(risk_mgr._fp_protection)]
-    except Exception:
-        pass
-    guard_pipeline = create_default_pipeline(assets=args.assets)
-    for g in _fp_guards:
-        guard_pipeline.add_guard(g)
+    
     heartbeat_sys     = Heartbeat(
         config=HeartbeatConfig(enabled=True, interval_minutes=30),
         memory=memory, analyzer=analyzer, news_brain=news_brain,
@@ -192,11 +189,9 @@ def main():
     logging.info("  QIS:        Quantitative Intelligence System (Monte Carlo + validation)")
     logging.info("  NewsBrain:  Real-time financial news intelligence (7+ sources)")
     logging.info("  EventLog:   Append-only JSONL audit trail + ring buffer")
-    logging.info("  Guards:     Pre-execution safety pipeline (%d checks)", len(guard_pipeline._guards))
     logging.info("  Heartbeat:  Periodic AI self-check (every 30m)")
     logging.info("  EAIntel:    Multi-EA consensus engine (%d strategy decoders)",
                  len(ea_intelligence._signal_fns))
-    logging.info("  SignalEng:  MTF signal engine (OB+Liquidity+Structure, MinRR=2.0)")
     logging.info("  SafeMode:   Emergency kill switch + safe mode controller")
     logging.info("  PosMgr:     BE automation + partial TP + ATR trailing")
 
@@ -214,15 +209,17 @@ def main():
         quant_intelligence=quant_intel,
         news_brain=news_brain,
         event_log=event_log,
-        guard_pipeline=guard_pipeline,
         heartbeat=heartbeat_sys,
         ea_intelligence=ea_intelligence,
-        signal_engine=signal_engine,
         safe_mode=safe_mode,
         position_manager=position_manager,
         sentiment_brain=sentiment_brain,
         macro_brain=macro_brain,
         microstructure_brain=microstructure_brain,
+        position_sizer=position_sizer,
+        timeframe_analyzer=timeframe_analyzer,
+        equity_monitor=equity_monitor,
+        model_monitor=model_monitor
     )
 
     # Expose engine to dashboard for Start/Stop control
@@ -230,8 +227,19 @@ def main():
         import trading.mt5_instance as mt5_singleton
         mt5_singleton.engine = engine  # Dashboard reads this
 
+    async def boot():
+        tasks = [asyncio.create_task(engine.run(), name="Engine")]
+        if mode == "mt5":
+            from dashboard.fastapi_server import create_app
+            import uvicorn
+            app = create_app(engine, exchange, risk_mgr)
+            config = uvicorn.Config(app, host="0.0.0.0", port=5000, log_level="warning")
+            server = uvicorn.Server(config)
+            tasks.append(asyncio.create_task(server.serve(), name="Dashboard"))
+        await asyncio.gather(*tasks)
+
     try:
-        asyncio.run(engine.run())
+        asyncio.run(boot())
     except KeyboardInterrupt:
         logging.info("AI Bravo shut down by user.")
     finally:
@@ -240,7 +248,6 @@ def main():
         if mode == "mt5":
             exchange.disconnect()
         logging.info("AI Bravo exited cleanly.")
-
 
 if __name__ == "__main__":
     main()

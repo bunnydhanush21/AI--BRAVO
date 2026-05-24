@@ -11,6 +11,7 @@ import logging
 from typing import Dict, Any
 
 from ai.atlas_prompt import build_trading_system_prompt, build_user_prompt
+from ai.pretrade_validator import PreTradeValidator
 
 logging.basicConfig(level=logging.INFO)
 
@@ -35,22 +36,14 @@ class ATLASStrategy:
 
         # Build initial system prompt (will be rebuilt with live context)
         self.system_prompt = build_trading_system_prompt()
-<<<<<<< Updated upstream
-        self._regime_context = None
-        self._ai_params = None
-        self._performance_summary = None
-        self._news_context = ""
-        self._ea_consensus = {}
-        self._sentiment_context = ""
-        self._macro_context = ""
-        self._microstructure_context = ""
-=======
         self._regime_context = {}
         self._ai_params = {}
         self._performance_summary = {}
         self._news_context = ""
         self._ea_consensus = {}
->>>>>>> Stashed changes
+        self._sentiment_context = ""
+        self._macro_context = ""
+        self._microstructure_context = ""
 
         # Default model selection per provider
         self._model = model or {
@@ -62,18 +55,16 @@ class ATLASStrategy:
             "groq": "llama3-70b-8192",              # Extremely fast free model on Groq
         }.get(self.provider, "gpt-4o")
 
+        self.validator = PreTradeValidator()
+
         # Validate API keys
         self._validate_api_key()
         logging.info(f"ATLAS initialized with provider={self.provider}, model={self._model}")
 
     def update_context(self, regime_context: dict = None, ai_params: dict = None,
                        performance_summary: dict = None, news_context: str = None,
-<<<<<<< Updated upstream
                        ea_consensus: dict = None, sentiment_context: str = None,
                        macro_context: str = None, microstructure_context: str = None):
-=======
-                       ea_consensus: dict = None):
->>>>>>> Stashed changes
         """Update the live intelligence context. Called by the engine each cycle."""
         changed = False
         if regime_context is not None:
@@ -88,16 +79,15 @@ class ATLASStrategy:
             self._news_context = news_context
         if ea_consensus is not None:
             self._ea_consensus = ea_consensus
-<<<<<<< Updated upstream
         if sentiment_context is not None:
             self._sentiment_context = sentiment_context
+            changed = True
         if macro_context is not None:
             self._macro_context = macro_context
+            changed = True
         if microstructure_context is not None:
             self._microstructure_context = microstructure_context
-=======
             changed = True
->>>>>>> Stashed changes
         if changed:
             # Rebuild system prompt with latest regime + self-improvement params
             self.system_prompt = build_trading_system_prompt(
@@ -165,11 +155,12 @@ class ATLASStrategy:
             regime_data=self._regime_context,
             performance_summary=self._performance_summary,
             news_context=getattr(self, '_news_context', None),
+            sentiment_context=getattr(self, '_sentiment_context', None),
         )
 
         try:
             raw_response = self._call_llm(user_prompt)
-            return self._parse_full_response(raw_response)
+            return self._parse_full_response(raw_response, account_state, market_data)
         except Exception as e:
             logging.error(f"ATLAS full prediction failed: {e}")
             return {"trade_decisions": [], "reasoning": f"Error: {e}"}
@@ -317,8 +308,8 @@ class ATLASStrategy:
             logging.error(f"ATLAS parse error: {e}")
             return "HOLD"
 
-    def _parse_full_response(self, raw: str) -> dict:
-        """Parse the full ATLAS JSON response."""
+    def _parse_full_response(self, raw: str, account_state: dict, market_data: dict) -> dict:
+        """Parse the full ATLAS JSON response and validate via PreTradeValidator."""
         try:
             cleaned = raw.strip()
             if cleaned.startswith("```"):
@@ -327,24 +318,26 @@ class ATLASStrategy:
             
             data = json.loads(cleaned)
             
-            # Enforce hard-coded risk rules on the parsed response
+            pnl_pct = account_state.get("session_pnl_pct", 0)
+            dd = abs(min(0, pnl_pct))  # simple drawdown heuristic from session pnl
+            open_positions = account_state.get("active_positions", [])
+
             for d in data.get("trade_decisions", []):
-                confidence = d.get("confidence", 0)
-                if confidence < 60:
+                asset = d.get("asset", "").upper()
+                atr = 0.0
+                if asset in market_data and "indicators" in market_data[asset]:
+                    atr = market_data[asset]["indicators"].get("atr_14", 0.0)
+
+                context = {
+                    "open_positions": open_positions,
+                    "current_drawdown_pct": dd,
+                    "current_atr": atr,
+                }
+
+                passed, reason = self.validator.validate(d, context)
+                if not passed:
                     d["action"] = "hold"
-                    d["rationale"] = f"Overridden to HOLD: confidence {confidence} < 60 threshold"
-                
-                # Cap allocation
-                alloc = d.get("allocation_pct", 0)
-                if alloc > 0.15:
-                    d["allocation_pct"] = 0.15
-                    d["rationale"] += " | Allocation capped at 15%"
-                    
-                # Enforce minimum risk-reward
-                rr = d.get("risk_reward_ratio", 0)
-                if rr < 1.5 and d.get("action") in ("buy", "sell"):
-                    d["action"] = "hold"
-                    d["rationale"] += f" | Overridden: R:R {rr} < 1.5 minimum"
+                    d["rationale"] = f"Validation Failed: {reason}"
 
             return data
         except (json.JSONDecodeError, KeyError, TypeError) as e:

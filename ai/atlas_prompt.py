@@ -412,7 +412,7 @@ def _format_regime_context(regimes: dict) -> str:
 
 def build_user_prompt(asset_data: dict, account_state: dict, assets: list,
                       regime_data: dict = None, performance_summary: dict = None,
-                      news_context: str = None) -> str:
+                      news_context: str = None, sentiment_context: str = None) -> str:
     """Build the per-cycle user prompt with live market data.
     
     Args:
@@ -457,6 +457,18 @@ IMPORTANT: Factor high-impact news into your decisions.
   - Central bank decisions override technical analysis.
 """
 
+    sentiment_section = ""
+    if sentiment_context:
+        sentiment_section = f"""
+[MARKET SENTIMENT CONTEXT]
+{sentiment_context}
+
+CRITICAL: Sentiment-Weighted Decisions
+  - If the Sentiment is explicitly BEARISH, you MUST reduce your confidence and allocation for BUY signals.
+  - If the Sentiment is explicitly BULLISH, you MUST reduce your confidence and allocation for SELL signals.
+  - If Sentiment heavily contradicts your technical reading, you should prefer HOLD.
+"""
+
     ea_consensus_section = ""
     if isinstance(asset_data, dict):
         for _asset in assets:
@@ -483,6 +495,7 @@ ASSETS TO EVALUATE: {', '.join(assets)}
 {regime_section}
 {perf_section}
 {news_section}
+{sentiment_section}
 {ea_consensus_section}
 MARKET DATA PER ASSET:
 {json.dumps(asset_data, indent=2, default=str)}
@@ -492,7 +505,7 @@ INSTRUCTIONS
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 1. Evaluate the asset data and assess the trend, momentum, and risk.
-2. Factor in any HIGH-IMPACT news events when making decisions.
+2. Factor in any HIGH-IMPACT news events and SENTIMENT when making decisions.
 3. Make a trade decision (Buy/Sell/Hold).
 4. Determine a confidence score (0-100%).
 5. Determine the risk level (Low/Medium/High).
