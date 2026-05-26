@@ -3,6 +3,7 @@ import { MetricsGrid } from './MetricsGrid';
 import { TopMovers } from './TopMovers';
 import { RecentTrades } from './RecentTrades';
 import { Card } from '@/components/ui/Card';
+import { useBackend } from '@/lib/BackendContext';
 
 const ALL_MARKETS = [
   'EUR/USD', 'GBP/USD', 'USD/JPY', 'AUD/USD', 'USD/CAD', 'GBP/JPY',
@@ -13,6 +14,7 @@ const ALL_MARKETS = [
 export function DashboardModule() {
   const [mounted, setMounted] = useState(false);
   const [currentDate, setCurrentDate] = useState('');
+  const { state } = useBackend();
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -21,6 +23,8 @@ export function DashboardModule() {
   }, []);
 
   if (!mounted) return null; // Avoid hydration mismatch completely
+
+  const ai = state.ai_intelligence || {};
 
   return (
     <div className="flex flex-col gap-4 animate-in fade-in duration-300">
@@ -34,6 +38,28 @@ export function DashboardModule() {
       </div>
 
       <MetricsGrid />
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-[#1a2840] border border-card-border rounded-xl p-3 flex flex-col justify-center">
+          <div className="text-[10px] text-muted font-bold tracking-wider mb-1">EQUITY MONITOR</div>
+          <div className={`text-sm font-bold ${ai.equity_status === 'HALTED' ? 'text-danger' : ai.equity_status === 'RECOVERING' ? 'text-warning' : 'text-success'}`}>
+            {ai.equity_status || 'OK'}
+          </div>
+        </div>
+        <div className="bg-[#1a2840] border border-card-border rounded-xl p-3 flex flex-col justify-center">
+          <div className="text-[10px] text-muted font-bold tracking-wider mb-1">MODEL DRIFT</div>
+          <div className={`text-sm font-bold ${ai.model_drift === 'DETECTED' ? 'text-warning' : 'text-success'}`}>
+            {ai.model_drift || 'OK'}
+          </div>
+        </div>
+        <div className="bg-[#1a2840] border border-card-border rounded-xl p-3 col-span-2 flex flex-col justify-center">
+          <div className="text-[10px] text-muted font-bold tracking-wider mb-1">CURRENT MARKET REGIME (AI INFERENCE)</div>
+          <div className="text-sm font-bold text-cyan-400">
+            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+            {ai.regimes ? Object.entries(ai.regimes).map(([pair, data]: any) => `${pair}: ${data.regime}`).join(' | ') : 'Analyzing...'}
+          </div>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <TopMovers />

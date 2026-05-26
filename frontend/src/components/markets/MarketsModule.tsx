@@ -1,33 +1,55 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, cn } from '@/components/ui/Card';
+import { useBackend } from '@/lib/BackendContext';
 
-const FILTERS = ['All', 'Forex', 'Commodities', 'Crypto'];
-
-const MOCK_DATA = [
-  { asset: 'EUR/USD', type: 'Forex', bid: '1.08234', ask: '1.08246', spread: '12', change: 0.15, rsi: 54, signal: 'Neutral' },
-  { asset: 'GBP/USD', type: 'Forex', bid: '1.26342', ask: '1.26355', spread: '13', change: -0.22, rsi: 42, signal: 'Neutral' },
-  { asset: 'XAU/USD', type: 'Commodities', bid: '2342.50', ask: '2342.85', spread: '35', change: 1.15, rsi: 72, signal: 'Overbought' },
-  { asset: 'BTC/USD', type: 'Crypto', bid: '67500.00', ask: '67508.00', spread: '800', change: 2.45, rsi: 65, signal: 'Bullish' },
-  { asset: 'USD/JPY', type: 'Forex', bid: '157.452', ask: '157.465', spread: '13', change: 0.05, rsi: 28, signal: 'Oversold' },
+const ASSETS = [
+  { a: 'EUR/USD', t: 'Forex', bp: 1.0823, sp: 0.00012 },
+  { a: 'GBP/USD', t: 'Forex', bp: 1.2634, sp: 0.00015 },
+  { a: 'USD/JPY', t: 'Forex', bp: 157.45, sp: 0.015 },
+  { a: 'XAU/USD', t: 'Commodities', bp: 2342.50, sp: 0.35 },
+  { a: 'WTI/USD', t: 'Commodities', bp: 78.23, sp: 0.03 },
+  { a: 'BTC/USD', t: 'Crypto', bp: 67500, sp: 8.0 },
+  { a: 'ETH/USD', t: 'Crypto', bp: 3450, sp: 0.8 },
+  { a: 'SOL/USD', t: 'Crypto', bp: 172, sp: 0.05 },
 ];
 
 export function MarketsModule() {
   const [filter, setFilter] = useState('All');
+  const [mounted, setMounted] = useState(false);
+  const { isConnected, executeTrade } = useBackend();
+  const [executing, setExecuting] = useState<string | null>(null);
 
-  const filteredData = MOCK_DATA.filter(d => filter === 'All' || d.type === filter);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
+
+  const filtered = filter === 'All' ? ASSETS : ASSETS.filter(a => a.t === filter);
+
+  if (!mounted) return null;
+
+  const handleExecute = async (action: 'BUY' | 'SELL', symbol: string) => {
+    setExecuting(`${action}-${symbol}`);
+    // Extract pure symbol without slash for MT5
+    const cleanSymbol = symbol.replace('/', '');
+    await executeTrade(action, cleanSymbol, 0.1); // Default to 0.1 lot
+    setExecuting(null);
+  };
 
   return (
-    <div className="flex flex-col gap-4 animate-in fade-in duration-300">
-      <div className="flex justify-between items-center mb-2">
-        <h1 className="text-2xl font-bold tracking-tight">Live Markets</h1>
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-xl font-bold tracking-tight">Live Markets</h2>
         <div className="flex gap-2">
-          {FILTERS.map(f => (
+          {['All', 'Forex', 'Commodities', 'Crypto'].map(f => (
             <button
               key={f}
               onClick={() => setFilter(f)}
               className={cn(
-                "px-3 py-1.5 rounded text-xs font-semibold transition-colors",
-                filter === f ? "bg-primary text-white" : "text-muted hover:bg-card-border"
+                "px-4 py-1.5 rounded-full text-xs font-semibold transition-all",
+                filter === f
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "hover:bg-[#1a2840] text-muted hover:text-foreground"
               )}
             >
               {f}
@@ -36,59 +58,66 @@ export function MarketsModule() {
         </div>
       </div>
 
-      <Card className="overflow-x-auto p-0 border-0 shadow-none bg-transparent">
-        <div className="rounded-xl border border-card-border overflow-hidden bg-card">
-          <table className="w-full text-left border-collapse whitespace-nowrap">
-            <thead className="bg-[#0d1520] border-b border-card-border text-muted text-xs uppercase font-semibold">
-              <tr>
-                <th className="px-4 py-3">Asset</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Bid</th>
-                <th className="px-4 py-3">Ask</th>
-                <th className="px-4 py-3">Spread</th>
-                <th className="px-4 py-3">24h Chg</th>
-                <th className="px-4 py-3">RSI</th>
-                <th className="px-4 py-3">Signal</th>
-              </tr>
-            </thead>
-            <tbody className="text-sm">
-              {filteredData.map((d, i) => (
-                <tr key={d.asset} className={cn("hover:bg-[#1a2840] transition-colors", i < filteredData.length - 1 && "border-b border-card-border")}>
-                  <td className="px-4 py-3 font-bold">{d.asset}</td>
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-card-border/50 bg-[#0d1520]">
+              <th className="px-4 py-3 text-xs font-semibold text-muted">Asset</th>
+              <th className="px-4 py-3 text-xs font-semibold text-muted">Type</th>
+              <th className="px-4 py-3 text-xs font-semibold text-muted">Bid</th>
+              <th className="px-4 py-3 text-xs font-semibold text-muted">Ask</th>
+              <th className="px-4 py-3 text-xs font-semibold text-muted">Spread</th>
+              <th className="px-4 py-3 text-xs font-semibold text-muted text-center">Execute (0.1 Lot)</th>
+            </tr>
+          </thead>
+          <tbody className="text-sm">
+            {filtered.map((a, i) => {
+              const ask = a.bp + a.sp;
+              const isCrypto = a.t === 'Crypto';
+              return (
+                <tr key={i} className="hover:bg-[#1a2840] transition-colors border-b border-card-border/50 last:border-0 group">
+                  <td className="px-4 py-3 font-bold">{a.a}</td>
                   <td className="px-4 py-3">
                     <span className={cn(
                       "text-[10px] font-bold px-2 py-0.5 rounded",
-                      d.type === 'Forex' ? "bg-cyan-500/20 text-cyan-500" :
-                      d.type === 'Crypto' ? "bg-purple-500/20 text-purple-500" :
-                      "bg-yellow-500/20 text-yellow-500"
-                    )}>{d.type}</span>
+                      a.t === 'Forex' ? "bg-cyan-500/20 text-cyan-400" :
+                      a.t === 'Crypto' ? "bg-purple-500/20 text-purple-400" :
+                      "bg-amber-500/20 text-amber-400"
+                    )}>
+                      {a.t}
+                    </span>
                   </td>
-                  <td className="px-4 py-3 font-mono text-success">{d.bid}</td>
-                  <td className="px-4 py-3 font-mono text-danger">{d.ask}</td>
-                  <td className="px-4 py-3 text-muted">{d.spread}</td>
-                  <td className={cn("px-4 py-3 font-semibold", d.change >= 0 ? "text-success" : "text-danger")}>
-                    {d.change >= 0 ? '+' : ''}{d.change}%
-                  </td>
-                  <td className={cn(
-                    "px-4 py-3 font-mono",
-                    d.rsi > 70 ? "text-danger" : d.rsi < 30 ? "text-success" : "text-muted"
-                  )}>
-                    {d.rsi}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={cn(
-                      "text-[10px] font-bold px-2 py-0.5 rounded",
-                      d.signal === 'Overbought' || d.signal === 'Bearish' ? "bg-danger/20 text-danger" :
-                      d.signal === 'Oversold' || d.signal === 'Bullish' ? "bg-success/20 text-success" :
-                      "bg-blue-500/20 text-blue-500"
-                    )}>{d.signal}</span>
+                  <td className="px-4 py-3 font-mono text-success">{isCrypto ? a.bp.toLocaleString() : a.bp.toFixed(5)}</td>
+                  <td className="px-4 py-3 font-mono text-danger">{isCrypto ? ask.toLocaleString() : ask.toFixed(5)}</td>
+                  <td className="px-4 py-3 text-muted">{a.sp}</td>
+                  <td className="px-4 py-3 text-center">
+                    <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button 
+                        onClick={() => handleExecute('BUY', a.a)}
+                        disabled={!isConnected || executing === `BUY-${a.a}`}
+                        className="bg-success/20 hover:bg-success hover:text-white text-success px-3 py-1 rounded text-xs font-bold disabled:opacity-50 transition-colors"
+                      >
+                        {executing === `BUY-${a.a}` ? '...' : 'BUY'}
+                      </button>
+                      <button 
+                        onClick={() => handleExecute('SELL', a.a)}
+                        disabled={!isConnected || executing === `SELL-${a.a}`}
+                        className="bg-danger/20 hover:bg-danger hover:text-white text-danger px-3 py-1 rounded text-xs font-bold disabled:opacity-50 transition-colors"
+                      >
+                        {executing === `SELL-${a.a}` ? '...' : 'SELL'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              );
+            })}
+          </tbody>
+        </table>
       </Card>
+      <div className="text-[11px] text-muted text-center flex items-center justify-center gap-2">
+        <span className="animate-pulse w-1.5 h-1.5 bg-success rounded-full block"></span>
+        Hover over an asset row to reveal Quick Execution buttons
+      </div>
     </div>
   );
 }

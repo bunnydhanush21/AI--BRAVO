@@ -13,6 +13,7 @@ import { SentimentModule } from '@/components/sentiment/SentimentModule';
 import { JournalModule } from '@/components/journal/JournalModule';
 import { StrategyModule } from '@/components/strategy/StrategyModule';
 import { BacktestModule } from '@/components/backtest/BacktestModule';
+import { AITrainingModule } from '@/components/training/AITrainingModule';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -41,6 +42,8 @@ export default function Home() {
         return <StrategyModule />;
       case 'backtest':
         return <BacktestModule />;
+      case 'training':
+        return <AITrainingModule />;
       default:
         return null;
     }

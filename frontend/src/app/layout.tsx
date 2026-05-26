@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Header } from "@/components/layout/Header";
+import { BackendProvider } from "@/lib/BackendContext";
 
 export const metadata: Metadata = {
   title: "AI Bravo Dashboard V2",
@@ -15,8 +16,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="antialiased flex flex-col min-h-screen">
-        <Header />
-        {children}
+        <BackendProvider>
+          <Header />
+          {children}
+        </BackendProvider>
       </body>
     </html>
   );

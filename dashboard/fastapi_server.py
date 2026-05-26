@@ -210,4 +210,66 @@ def create_app(engine, exchange, risk_mgr=None):
 
         return JSONResponse(status_code=400, content={"status": "error", "message": "Invalid action"})
 
+    @app.get("/api/brains")
+    async def api_brains():
+        """Get current brain toggle states."""
+        if engine and hasattr(engine, "active_brains"):
+            return {"status": "ok", "brains": engine.active_brains}
+        return {"status": "ok", "brains": {}}
+
+    @app.post("/api/brains")
+    async def api_brains_toggle(request: Request):
+        """Toggle individual AI brains on/off."""
+        data = await request.json()
+        brain = data.get("brain", "")
+        state = data.get("state", True)
+        if engine and hasattr(engine, "toggle_brain"):
+            engine.toggle_brain(brain, state)
+            activity_log.appendleft(f"🧠 Brain '{brain}' {'enabled' if state else 'disabled'} via Dashboard")
+            return {"status": "ok", "brain": brain, "state": state}
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Engine not available"})
+
+    @app.get("/api/params")
+    async def api_params():
+        """Get current self-improver parameters."""
+        if engine and hasattr(engine, "self_improver") and engine.self_improver:
+            return {
+                "status": "ok",
+                "params": engine.self_improver.get_params(),
+                "summary": engine.self_improver.get_improvement_summary(),
+            }
+        return {"status": "ok", "params": {}, "summary": {}}
+
+    @app.post("/api/params")
+    async def api_params_set(request: Request):
+        """Manually set a self-improver parameter."""
+        data = await request.json()
+        key = data.get("key", "")
+        value = data.get("value")
+        if engine and hasattr(engine, "self_improver") and engine.self_improver:
+            engine.self_improver.set_param(key, value, reason="Dashboard manual override")
+            activity_log.appendleft(f"📐 Param '{key}' set to {value} via Dashboard")
+            return {"status": "ok", "key": key, "value": value}
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Self-improver not available"})
+
+    @app.post("/api/improve")
+    async def api_improve(request: Request):
+        """Trigger an immediate self-improvement evaluation cycle."""
+        if engine and hasattr(engine, "self_improver") and engine.self_improver:
+            try:
+                loop = asyncio.get_running_loop()
+                report = await loop.run_in_executor(None, engine.self_improver.run_evaluation)
+                activity_log.appendleft(f"🔬 Manual improvement eval #{report.get('eval_number', '?')} — {report.get('adjustments_applied', 0)} adjustments")
+                return {"status": "ok", "report": report}
+            except Exception as exc:
+                return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Self-improver not available"})
+
+    @app.get("/api/latency")
+    async def api_latency():
+        """Get detailed latency benchmarks."""
+        if engine and hasattr(engine, "latency"):
+            return {"status": "ok", "latency": engine.latency.report()}
+        return {"status": "ok", "latency": {}}
+
     return app

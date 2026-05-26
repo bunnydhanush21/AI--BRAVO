@@ -15,6 +15,7 @@ export const TABS = [
   { id: 'backtest', l: 'Backtest' },
   { id: 'risk', l: 'Risk / Prop Firm' },
   { id: 'ai', l: 'AI Assistant' },
+  { id: 'training', l: '🎛️ AI Training' },
 ];
 
 export function Navigation({ activeTab, setActiveTab }: { activeTab: string, setActiveTab: (t: string) => void }) {
