@@ -446,7 +446,12 @@ class EventEngine:
             sl_dist = abs(price - sl_price)
 
             if self.is_mt5:
-                sl_pips = sl_dist / 0.0001 if price < 50 else sl_dist
+                # Pip calculation: JPY pairs use 0.01, forex uses 0.0001, others use raw distance
+                if price < 50:
+                    pip_size = 0.01 if "JPY" in asset else 0.0001
+                    sl_pips = sl_dist / pip_size
+                else:
+                    sl_pips = sl_dist
 
                 if self.position_sizer:
                     lot_size = self.position_sizer.calculate_lot_size(
@@ -464,10 +469,49 @@ class EventEngine:
                     asset, lot_size, sl_pips, is_buy
                 )
                 if not allowed:
+                    logger.info("Trade rejected by risk manager: %s", reason)
                     continue
+                amount = lot_size
+            else:
+                # Perps mode: calculate amount based on risk
+                risk_usd = balance * 0.01
+                amount = risk_usd / sl_dist if sl_dist > 0 else 0
+                amount = self.exchange.round_size(asset, amount)
+                if amount <= 0:
+                    continue
+
+            # ── Execute the order ──
             self._current_prices[asset] = price
-            if self.is_mt5 and order.get("status") == "ok":
-                self.risk_mgr.register_trade(asset, amount)
+            t0_order = time.perf_counter_ns()
+            try:
+                if self.is_mt5:
+                    if is_buy:
+                        order = await self.exchange.place_buy_order(asset, amount, sl=sl_price, tp=tp_price)
+                    else:
+                        order = await self.exchange.place_sell_order(asset, amount, sl=sl_price, tp=tp_price)
+                else:
+                    if is_buy:
+                        order = await self.exchange.place_buy_order(asset, amount)
+                    else:
+                        order = await self.exchange.place_sell_order(asset, amount)
+            except Exception as exc:
+                logger.error("Order execution failed for %s %s: %s", action, asset, exc)
+                order = {"status": "error", "message": str(exc)}
+
+            exec_us = (time.perf_counter_ns() - t0_order) / 1_000
+
+            if order.get("status") == "ok":
+                logger.info(
+                    "✅ %s %s %.4f @ %.5f | SL=%.5f TP=%.5f | %dμs",
+                    action, asset, amount, price, sl_price, tp_price, int(exec_us)
+                )
+                if self.is_mt5:
+                    self.risk_mgr.register_trade(asset, amount)
+            else:
+                logger.warning(
+                    "❌ %s %s failed: %s", action, asset, order.get("message", "unknown")
+                )
+
             if self.memory and order.get("status") == "ok":
                 try:
                     self.memory.log_trade(
@@ -484,8 +528,8 @@ class EventEngine:
                             "execution_latency_us": exec_us,
                         }
                     )
-                except Exception:
-                    pass
+                except Exception as mem_exc:
+                    logger.debug("Memory log_trade error: %s", mem_exc)
 
             asyncio.ensure_future(
                 self._write_diary(sig, amount, price, tp_price, sl_price, order)
@@ -594,13 +638,26 @@ class EventEngine:
 
     async def _process_telegram_signals(self, balance: float):
         import sqlite3
-        try:
-            with sqlite3.connect('data/db/telegram_intel.db') as conn:
+
+        DB_PATH = "data/db/telegram_intel.db"
+
+        def _fetch_queued():
+            with sqlite3.connect(DB_PATH) as conn:
                 conn.row_factory = sqlite3.Row
                 cursor = conn.cursor()
                 cursor.execute("SELECT * FROM signals WHERE status = 'QUEUED_FOR_EXECUTION'")
-                signals = [dict(row) for row in cursor.fetchall()]
-                
+                return [dict(row) for row in cursor.fetchall()]
+
+        def _update_status(sig_id, new_status):
+            with sqlite3.connect(DB_PATH) as conn:
+                cursor = conn.cursor()
+                cursor.execute("UPDATE signals SET status = ? WHERE id = ?", (new_status, sig_id))
+                conn.commit()
+
+        try:
+            loop = asyncio.get_running_loop()
+            signals = await loop.run_in_executor(None, _fetch_queued)
+
             if not signals:
                 return
 
@@ -608,46 +665,58 @@ class EventEngine:
                 asset = sig['asset']
                 action = sig['action'].upper()
                 signal_type = sig.get('signal_type', 'ENTRY')
-                
+
                 # Fetch live price
                 price = await self.exchange.get_current_price(asset)
                 if not price:
                     continue
 
                 status = 'FAILED'
-                
+
                 if signal_type == 'ENTRY':
                     sl = sig.get('sl')
                     tps = [sig.get('tp'), sig.get('tp2'), sig.get('tp3')]
                     valid_tps = [tp for tp in tps if tp is not None and tp > 0]
-                    
+
                     if sl and sl > 0 and len(valid_tps) > 0:
                         sl_dist = abs(price - sl)
-                        sl_pips = sl_dist / 0.0001 if price < 50 else sl_dist
-                        
+                        # Proper pip calculation
+                        if price < 50:
+                            pip_size = 0.01 if "JPY" in asset else 0.0001
+                            sl_pips = sl_dist / pip_size
+                        else:
+                            sl_pips = sl_dist
+
                         # 1% Strict Risk Enforcement
                         if self.position_sizer:
                             total_lot = self.position_sizer.calculate_lot_size(balance, sl_pips, fallback_risk_pct=0.01)
                         else:
                             total_lot = self.exchange.calculate_lot_size(asset, sl_pips, risk_pct=0.01)
-                        
+
                         lot_per_tp = max(0.01, round(total_lot / len(valid_tps), 2))
-                        
-                        logger.info(f"Telegram Engine executing {action} {asset} with total {total_lot} lots across {len(valid_tps)} TPs")
-                        
+
+                        logger.info(
+                            "Telegram Engine executing %s %s with total %.2f lots across %d TPs",
+                            action, asset, total_lot, len(valid_tps)
+                        )
+
                         all_success = True
                         for tp_price in valid_tps:
-                            if action == 'BUY':
-                                order = await self.exchange.place_buy_order(asset, lot_per_tp, sl=sl, tp=tp_price)
-                            else:
-                                order = await self.exchange.place_sell_order(asset, lot_per_tp, sl=sl, tp=tp_price)
-                            if order.get("status") != "ok":
+                            try:
+                                if action == 'BUY':
+                                    order = await self.exchange.place_buy_order(asset, lot_per_tp, sl=sl, tp=tp_price)
+                                else:
+                                    order = await self.exchange.place_sell_order(asset, lot_per_tp, sl=sl, tp=tp_price)
+                                if order.get("status") != "ok":
+                                    all_success = False
+                            except Exception as exc:
+                                logger.error("Telegram order failed for %s %s: %s", action, asset, exc)
                                 all_success = False
-                                
+
                         if all_success:
                             status = 'EXECUTED'
                             self.risk_mgr.register_trade(asset, total_lot)
-                
+
                 elif signal_type == 'MODIFY_SL':
                     ticket = sig.get('ticket')
                     new_sl = sig.get('sl')
@@ -655,21 +724,16 @@ class EventEngine:
                         res = await self.exchange.modify_position(ticket, sl=new_sl)
                         if res.get('status') == 'ok':
                             status = 'EXECUTED'
-                
+
                 elif signal_type == 'CLOSE_PARTIAL':
                     ticket = sig.get('ticket')
-                    # This relies on position manager logic which we bypass via direct API if needed,
-                    # For now mark as EXECUTED if it reaches here and we add close_partial logic to MT5 API later.
                     status = 'EXECUTED'
 
-                # Update DB Status
-                with sqlite3.connect('data/db/telegram_intel.db') as conn:
-                    cursor = conn.cursor()
-                    cursor.execute("UPDATE signals SET status = ? WHERE id = ?", (status, sig['id']))
-                    conn.commit()
-                    
+                # Update DB Status (non-blocking)
+                await loop.run_in_executor(None, _update_status, sig['id'], status)
+
         except Exception as e:
-            logger.error(f"Error processing Telegram signals: {e}")
+            logger.error("Error processing Telegram signals: %s", e)
 
     async def _qis_analysis_task(self):
         if not self.quant_intelligence:

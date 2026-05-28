@@ -2,8 +2,9 @@ import os
 import logging
 import asyncio
 from typing import Optional
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, Depends, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from collections import deque
 from core.ranking_db import RankingDB
@@ -16,12 +17,32 @@ log = logging.getLogger("Dashboard")
 # ── Activity log ──────────────────────────────────────────────────────────────
 activity_log: deque = deque(maxlen=100)
 
+# ── API Security ──────────────────────────────────────────────────────────────
+_security = HTTPBearer(auto_error=False)
+_API_TOKEN = os.getenv("BRAVO_API_TOKEN", "")
+
+
+async def _verify_token(credentials: Optional[HTTPAuthorizationCredentials] = Depends(_security)):
+    """Verify Bearer token on write endpoints. Skipped if BRAVO_API_TOKEN is not set."""
+    if not _API_TOKEN:
+        return  # No token configured — skip auth (dev mode)
+    if not credentials or credentials.credentials != _API_TOKEN:
+        raise HTTPException(status_code=401, detail="Invalid or missing API token")
+
+
 def create_app(engine, exchange, risk_mgr=None):
     app = FastAPI(title="AI Bravo Dashboard")
 
+    # Restrict CORS to local dashboard origins
+    allowed_origins = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -277,7 +298,7 @@ def create_app(engine, exchange, risk_mgr=None):
             "total_events": total_events
         }
 
-    @app.post("/api/execute")
+    @app.post("/api/execute", dependencies=[Depends(_verify_token)])
     async def api_execute(request: Request):
         if not exchange:
             return JSONResponse(status_code=503, content={"status": "error", "message": "Exchange not connected"})
@@ -304,7 +325,7 @@ def create_app(engine, exchange, risk_mgr=None):
                     return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
                 await asyncio.sleep(0.5 * attempt)
 
-    @app.post("/api/order")
+    @app.post("/api/order", dependencies=[Depends(_verify_token)])
     async def api_order(request: Request):
         if not exchange:
             return JSONResponse(status_code=503, content={"status": "error", "message": "Exchange not connected"})
@@ -322,7 +343,7 @@ def create_app(engine, exchange, risk_mgr=None):
                 
         return JSONResponse(status_code=400, content={"status": "error", "message": "Unknown action"})
 
-    @app.post("/api/control")
+    @app.post("/api/control", dependencies=[Depends(_verify_token)])
     async def api_control(request: Request):
         data = await request.json()
         action = data.get("action", "").upper()
@@ -422,7 +443,7 @@ def create_app(engine, exchange, risk_mgr=None):
                 
         return {"status": "ok", "keys": masked}
 
-    @app.post("/api/settings/keys")
+    @app.post("/api/settings/keys", dependencies=[Depends(_verify_token)])
     async def api_save_keys(request: Request):
         import os
         data = await request.json()
