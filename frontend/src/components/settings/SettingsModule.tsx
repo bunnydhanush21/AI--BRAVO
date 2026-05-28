@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { cn } from '@/components/ui/Card';
+import { API } from '@/lib/api';
 
 export function SettingsModule() {
   const [keys, setKeys] = useState<Record<string, string>>({});
@@ -16,7 +17,7 @@ export function SettingsModule() {
 
   const fetchKeys = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/settings/keys');
+      const res = await fetch(API.url('/api/settings/keys'));
       if (res.ok) {
         const data = await res.json();
         setKeys(data.keys || {});
@@ -42,7 +43,7 @@ export function SettingsModule() {
     setSaving(true);
     setMessage(null);
     try {
-      const res = await fetch('http://localhost:8000/api/settings/keys', {
+      const res = await fetch(API.url('/api/settings/keys'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(keys)

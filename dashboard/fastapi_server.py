@@ -118,6 +118,31 @@ def create_app(engine, exchange, risk_mgr=None):
                     ai_intelligence["fundamentals"] = engine.fundamental_analyst.kpi_cache
                 if hasattr(engine, 'crypto_scanner') and engine.crypto_scanner:
                     ai_intelligence["crypto_sentiment"] = engine.crypto_scanner.sentiment_cache
+
+                # ── Explainable AI: ATLAS Reasoning Chain ──
+                if hasattr(engine, 'atlas') and engine.atlas:
+                    # Expose the last reasoning from the ATLAS multi-agent debate
+                    atlas = engine.atlas
+                    reasoning_ctx = {}
+                    if hasattr(atlas, '_sentiment_context') and atlas._sentiment_context:
+                        reasoning_ctx["sentiment"] = atlas._sentiment_context
+                    if hasattr(atlas, '_macro_context') and atlas._macro_context:
+                        reasoning_ctx["macro"] = atlas._macro_context
+                    if hasattr(atlas, '_microstructure_context') and atlas._microstructure_context:
+                        reasoning_ctx["microstructure"] = atlas._microstructure_context
+                    if hasattr(atlas, '_news_context') and atlas._news_context:
+                        reasoning_ctx["news"] = atlas._news_context
+                    if reasoning_ctx:
+                        ai_intelligence["reasoning_context"] = reasoning_ctx
+
+                # ── Trade History Stats ──
+                try:
+                    from trading.trade_history import TradeHistory
+                    th = TradeHistory()
+                    ai_intelligence["trade_history"] = th.get_performance_summary()
+                except Exception:
+                    pass
+
             except Exception:
                 pass
                 

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import clsx from 'clsx';
+import { API } from '@/lib/api';
 
 export function FastExecutionPanel() {
   const [lotSize, setLotSize] = useState('0.10');
@@ -16,7 +17,7 @@ export function FastExecutionPanel() {
     const lot = parseFloat(lotSize);
     const startTime = performance.now();
     try {
-      const res = await fetch('http://localhost:8000/api/execute', {
+      const res = await fetch(API.url('/api/execute'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, symbol, lot })
@@ -37,7 +38,7 @@ export function FastExecutionPanel() {
   const closeAll = async () => {
     const startTime = performance.now();
     try {
-      const res = await fetch('http://localhost:8000/api/order', {
+      const res = await fetch(API.url('/api/order'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'CLOSE_ALL' })

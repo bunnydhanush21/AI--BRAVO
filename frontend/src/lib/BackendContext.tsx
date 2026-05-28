@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { API } from '@/lib/api';
 
 // Define the exact state structure built by fastapi_server.py
 export interface BackendState {
@@ -23,6 +24,7 @@ export interface BackendState {
     latest_decisions?: any[];
     equity_status?: string;
     model_drift?: string;
+    reasoning?: string;
   };
   news_events?: any[];
 }
@@ -64,7 +66,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
     let reconnectTimer: NodeJS.Timeout;
 
     const connect = () => {
-      ws = new WebSocket('ws://localhost:8000/ws');
+      ws = new WebSocket(API.ws);
       
       ws.onopen = () => {
         setIsConnected(true);
@@ -102,7 +104,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
 
   const executeTrade = async (action: 'BUY' | 'SELL', symbol: string, lot: number) => {
     try {
-      const res = await fetch('http://localhost:8000/api/execute', {
+      const res = await fetch(API.url('/api/execute'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, symbol, lot })
@@ -116,7 +118,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
 
   const controlAgent = async (action: 'START' | 'STOP') => {
     try {
-      const res = await fetch('http://localhost:8000/api/control', {
+      const res = await fetch(API.url('/api/control'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action })
@@ -130,7 +132,7 @@ export function BackendProvider({ children }: { children: React.ReactNode }) {
 
   const closePosition = async (ticket: string, portion: number = 1.0) => {
     try {
-      const res = await fetch('http://localhost:8000/api/control', {
+      const res = await fetch(API.url('/api/control'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'CLOSE_POSITION', ticket, portion })

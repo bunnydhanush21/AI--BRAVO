@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { API } from '@/lib/api';
 
 export function MarketIntelPanel() {
   const [intel, setIntel] = useState<any>(null);
@@ -9,11 +10,11 @@ export function MarketIntelPanel() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const resIntel = await fetch('http://localhost:8000/api/telegram/intelligence');
+        const resIntel = await fetch(API.url('/api/telegram/intelligence'));
         const dataIntel = await resIntel.json();
         if (dataIntel.status === 'ok') setIntel(dataIntel.intelligence);
 
-        const resGroups = await fetch('http://localhost:8000/api/telegram/groups');
+        const resGroups = await fetch(API.url('/api/telegram/groups'));
         const dataGroups = await resGroups.json();
         if (dataGroups.status === 'ok') setGroups(dataGroups.groups);
       } catch (e) {

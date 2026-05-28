@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Card, cn } from '@/components/ui/Card';
 import { useBackend } from '@/lib/BackendContext';
+import { API } from '@/lib/api';
 
 const BRAIN_INFO: Record<string, { label: string; emoji: string; desc: string }> = {
   news:           { label: 'News Brain',           emoji: '📰', desc: 'RSS/API news context for ATLAS decisions' },
@@ -38,7 +39,7 @@ export function AITrainingModule() {
 
   const fetchBrains = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/brains');
+      const res = await fetch(API.url('/api/brains'));
       const data = await res.json();
       if (data.brains) setBrains(data.brains);
     } catch { /* backend offline, use defaults */ }
@@ -46,7 +47,7 @@ export function AITrainingModule() {
 
   const fetchParams = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/params');
+      const res = await fetch(API.url('/api/params'));
       const data = await res.json();
       if (data.params) setParams(data.params);
     } catch { /* backend offline */ }
@@ -64,7 +65,7 @@ export function AITrainingModule() {
     const newState = !brains[brain];
     setBrains(prev => ({ ...prev, [brain]: newState }));
     try {
-      await fetch('http://localhost:8000/api/brains', {
+      await fetch(API.url('/api/brains'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brain, state: newState })
@@ -75,7 +76,7 @@ export function AITrainingModule() {
   const updateParam = async (key: string, value: number) => {
     setParams(prev => ({ ...prev, [key]: value }));
     try {
-      await fetch('http://localhost:8000/api/params', {
+      await fetch(API.url('/api/params'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key, value })
@@ -87,7 +88,7 @@ export function AITrainingModule() {
     setIsImproving(true);
     setImprovementReport(null);
     try {
-      const res = await fetch('http://localhost:8000/api/improve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const res = await fetch(API.url('/api/improve'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await res.json();
       if (data.report) {
         setImprovementReport(data.report);

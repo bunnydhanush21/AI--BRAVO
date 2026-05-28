@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { API } from '@/lib/api';
 
 export function LiveMessageFeed() {
   const [messages, setMessages] = useState<any[]>([]);
@@ -9,7 +10,7 @@ export function LiveMessageFeed() {
   useEffect(() => {
     const fetchMessages = async () => {
       try {
-        const res = await fetch('http://localhost:8000/api/telegram/messages');
+        const res = await fetch(API.url('/api/telegram/messages'));
         const data = await res.json();
         if (data.status === 'ok') {
           setMessages(data.messages);

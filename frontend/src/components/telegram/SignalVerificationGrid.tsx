@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { API } from '@/lib/api';
 
 export function SignalVerificationGrid() {
   const [signals, setSignals] = useState<any[]>([]);
@@ -8,7 +9,7 @@ export function SignalVerificationGrid() {
   useEffect(() => {
     const fetchSignals = async () => {
       try {
-        const res = await fetch('http://localhost:8000/api/telegram/signals');
+        const res = await fetch(API.url('/api/telegram/signals'));
         const data = await res.json();
         if (data.status === 'ok') setSignals(data.signals);
       } catch (e) {
@@ -21,13 +22,13 @@ export function SignalVerificationGrid() {
   }, []);
 
   const queueExecution = async (signalId: number) => {
-    await fetch('http://localhost:8000/api/telegram/queue_execution', {
+    await fetch(API.url('/api/telegram/queue_execution'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ signal_id: signalId })
     });
     // Trigger refresh immediately
-    const res = await fetch('http://localhost:8000/api/telegram/signals');
+    const res = await fetch(API.url('/api/telegram/signals'));
     const data = await res.json();
     if (data.status === 'ok') setSignals(data.signals);
   };
