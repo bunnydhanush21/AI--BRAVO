@@ -180,3 +180,10 @@
 {"seq": 151, "ts": 1779973841.859906, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
 {"seq": 146, "ts": 1779974770.123363, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
 {"seq": 152, "ts": 1779977609.395711, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 147, "ts": 1779978536.3889658, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 148, "ts": 1779978537.7884429, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 149, "ts": 1779978538.9875882, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 148, "ts": 1779980336.4335501, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 150, "ts": 1779980339.026965, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 149, "ts": 1779982136.445776, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 151, "ts": 1779982139.035008, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}

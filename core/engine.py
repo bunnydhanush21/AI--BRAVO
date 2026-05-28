@@ -15,6 +15,15 @@ from typing import Optional
 
 logger = logging.getLogger("BravoEngine")
 
+# ── Rust Execution Core (optional) ──
+try:
+    import bravo_core
+    RUST_CORE = True
+    logger.info("⚡ Rust execution core loaded (bravo_core v%s)", bravo_core.__version__)
+except ImportError:
+    RUST_CORE = False
+    logger.info("🐍 Rust core unavailable — using pure Python pipeline")
+
 
 # ─────────────────────────────────────────────
 # LATENCY TRACKER  (lock-free deque)
@@ -154,7 +163,27 @@ class EventEngine:
         self._macro_context = ""
         self._microstructure_context = ""
 
+        # ── Latency Tracker: Rust NanoTracker or Python fallback ──
+        if RUST_CORE:
+            self._nano_tracker = bravo_core.NanoTracker(500)
+            logger.info("⚡ Using Rust NanoTracker (p50/p95/p99 percentiles)")
+        else:
+            self._nano_tracker = None
         self.latency = LatencyTracker()
+
+        # ── Rust Tick Engine (optional) ──
+        if RUST_CORE:
+            self._tick_engine = bravo_core.TickEngine(500)
+            logger.info("⚡ Using Rust TickEngine for candle data")
+        else:
+            self._tick_engine = None
+
+        # ── Rust Execution Pipeline (optional) ──
+        if RUST_CORE:
+            self._exec_pipeline = bravo_core.ExecutionPipeline(1024)
+            logger.info("⚡ Using Rust ExecutionPipeline (lock-free queue)")
+        else:
+            self._exec_pipeline = None
 
         # Shared state (read by dashboard)
         self.running: bool = True
