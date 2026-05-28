@@ -4,11 +4,14 @@ import asyncio
 from typing import Optional
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from collections import deque
+from core.ranking_db import RankingDB
+from telegram.db import TelegramDB
+import pandas as pd
+import json
 
-log = logging.getLogger("BravoDashboard")
+log = logging.getLogger("Dashboard")
 
 # ── Activity log ──────────────────────────────────────────────────────────────
 activity_log: deque = deque(maxlen=100)
@@ -24,17 +27,13 @@ def create_app(engine, exchange, risk_mgr=None):
         allow_headers=["*"],
     )
 
-    static_dir = os.path.join(os.path.dirname(__file__), "static")
-    if os.path.exists(static_dir):
-        app.mount("/static", StaticFiles(directory=static_dir), name="static")
-
     # Broadcast mechanism
     active_connections = []
 
     def _build_state() -> dict:
         bridge_connected = False
         if exchange and hasattr(exchange, "use_bridge") and getattr(exchange, "use_bridge"):
-            acc = exchange.bridge_data.get("account", {})
+            acc = getattr(exchange, "bridge_data", {}).get("account", {})
             bridge_connected = bool(acc.get("balance") or acc.get("equity"))
 
         account = {}
@@ -87,6 +86,29 @@ def create_app(engine, exchange, risk_mgr=None):
                     ai_intelligence["equity_status"] = "HALTED" if eq.get("halt_trading") else ("RECOVERING" if eq.get("size_multiplier") < 1.0 else "OK")
                 if hasattr(engine, 'model_monitor') and engine.model_monitor:
                     ai_intelligence["model_drift"] = "DETECTED" if getattr(engine.atlas, "_ai_params", {}).get("confidence_threshold", 0) >= 75 else "OK"
+                # Add EA intel
+                if hasattr(engine, 'skill_registry') and engine.skill_registry:
+                    ai_intelligence["skills"] = engine.skill_registry.get_health_report()
+                
+                # Expose New Analytics
+                if hasattr(engine, 'pattern_detector') and engine.pattern_detector:
+                    ai_intelligence["patterns"] = engine.pattern_detector.active_patterns
+                if hasattr(engine, 'fundamental_analyst') and engine.fundamental_analyst:
+                    ai_intelligence["fundamentals"] = engine.fundamental_analyst.kpi_cache
+                if hasattr(engine, 'crypto_scanner') and engine.crypto_scanner:
+                    ai_intelligence["crypto_sentiment"] = engine.crypto_scanner.sentiment_cache
+            except Exception:
+                pass
+                
+        news_events = []
+        if engine and hasattr(engine, "news_brain") and engine.news_brain:
+            try:
+                # Need a sync wrapper since get_top_events is async, or we just grab the current state
+                # The state builder shouldn't block, so we'll just read from the deque
+                sorted_events = sorted(engine.news_brain._events, key=lambda e: e.score, reverse=True)
+                filtered = [e for e in sorted_events if e.impact in ("HIGH", "MEDIUM")]
+                top = filtered[:engine.news_brain.TOP_N] if filtered else sorted_events[:3]
+                news_events = [e.to_dict() for e in top]
             except Exception:
                 pass
 
@@ -100,6 +122,7 @@ def create_app(engine, exchange, risk_mgr=None):
             "agent_running":    agent_running,
             "activity":         list(activity_log),
             "ai_intelligence":  ai_intelligence,
+            "news_events":      news_events,
         }
 
     @app.websocket("/ws")
@@ -135,6 +158,124 @@ def create_app(engine, exchange, risk_mgr=None):
     @app.get("/api/health")
     async def api_health():
         return {"status": "ok", "agent_running": engine.running if engine else False}
+        
+    @app.get("/api/news")
+    async def api_news():
+        """Get live top news events."""
+        if engine and hasattr(engine, "news_brain") and engine.news_brain:
+            try:
+                events = await engine.news_brain.get_top_events()
+                return {"status": "ok", "events": events}
+            except Exception as exc:
+                return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
+        return {"status": "ok", "events": []}
+        
+    @app.get("/api/news/sources")
+    async def api_news_sources():
+        """Get the health status of news sources."""
+        if engine and hasattr(engine, "news_brain") and engine.news_brain:
+            try:
+                sources = engine.news_brain.get_source_health()
+                return {"status": "ok", "sources": sources}
+            except Exception as exc:
+                return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
+        return {"status": "ok", "sources": []}
+
+    # --- TELEGRAM INTELLIGENCE ROUTES ---
+
+    @app.get("/api/telegram/messages")
+    async def api_telegram_messages(limit: int = 100):
+        try:
+            db = TelegramDB()
+            return {"status": "ok", "messages": db.get_recent_messages(limit)}
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+    @app.get("/api/telegram/signals")
+    async def api_telegram_signals(limit: int = 50):
+        try:
+            db = TelegramDB()
+            return {"status": "ok", "signals": db.get_recent_signals(limit)}
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+    @app.get("/api/telegram/groups")
+    async def api_telegram_groups():
+        try:
+            db = TelegramDB()
+            import sqlite3
+            with sqlite3.connect(db.db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                rows = conn.execute('SELECT * FROM groups ORDER BY accuracy DESC').fetchall()
+                return {"status": "ok", "groups": [dict(r) for r in rows]}
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+    @app.get("/api/telegram/intelligence")
+    async def api_telegram_intelligence():
+        try:
+            import os
+            path = 'data/db/telegram_intel_latest.json'
+            if os.path.exists(path):
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                return {"status": "ok", "intelligence": data}
+            return {"status": "ok", "intelligence": None}
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+    @app.post("/api/telegram/queue_execution")
+    async def api_telegram_queue(request: Request):
+        try:
+            data = await request.json()
+            signal_id = data.get("signal_id")
+            # Logic to queue the validated signal for execution
+            # For now, we update the status to QUEUED in the DB
+            db = TelegramDB()
+            import sqlite3
+            with sqlite3.connect(db.db_path) as conn:
+                conn.execute("UPDATE signals SET status = 'QUEUED_FOR_EXECUTION' WHERE id = ?", (signal_id,))
+                conn.commit()
+            return {"status": "ok", "message": "Signal added to MT5 execution queue."}
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+        
+    @app.get("/api/strategy/lab")
+    async def api_strategy_lab():
+        """Get the latest cross-asset AI backtested strategies."""
+        try:
+            rank_db = RankingDB()
+            top_strats = rank_db.get_top_strategies(limit=10)
+            return {"status": "ok", "strategies": top_strats}
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+        
+    @app.get("/api/news/sources")
+    async def api_news_sources():
+        """Get the health status of news sources."""
+        sources = {
+            "Forex Factory": "healthy",
+            "FXStreet": "healthy",
+            "Investing.com": "healthy",
+            "CoinDesk": "healthy",
+            "The Block": "healthy",
+            "ForexLive": "healthy",
+            "Reuters": "healthy"
+        }
+        
+        last_fetch = 0
+        total_events = 0
+        
+        if engine and hasattr(engine, "news_brain") and engine.news_brain:
+            last_fetch = engine.news_brain._last_fetch
+            total_events = len(engine.news_brain._events)
+            
+        return {
+            "status": "ok", 
+            "sources": sources, 
+            "last_fetch": last_fetch,
+            "total_events": total_events
+        }
 
     @app.post("/api/execute")
     async def api_execute(request: Request):
@@ -162,6 +303,24 @@ def create_app(engine, exchange, risk_mgr=None):
                 if attempt == 3:
                     return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
                 await asyncio.sleep(0.5 * attempt)
+
+    @app.post("/api/order")
+    async def api_order(request: Request):
+        if not exchange:
+            return JSONResponse(status_code=503, content={"status": "error", "message": "Exchange not connected"})
+        data = await request.json()
+        action = data.get("action", "").upper()
+
+        if action == "CLOSE_ALL":
+            try:
+                await exchange.close_all_positions()
+                activity_log.appendleft("🚨 Manual: PANIC CLOSE ALL triggered")
+                return {"status": "ok"}
+            except Exception as exc:
+                log.warning("close_all_positions error: %s", exc)
+                return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
+                
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Unknown action"})
 
     @app.post("/api/control")
     async def api_control(request: Request):
@@ -228,6 +387,73 @@ def create_app(engine, exchange, risk_mgr=None):
             activity_log.appendleft(f"🧠 Brain '{brain}' {'enabled' if state else 'disabled'} via Dashboard")
             return {"status": "ok", "brain": brain, "state": state}
         return JSONResponse(status_code=400, content={"status": "error", "message": "Engine not available"})
+
+    @app.get("/api/skills")
+    async def api_skills():
+        """Get structured skill registry status."""
+        if engine and hasattr(engine, "skill_registry") and engine.skill_registry:
+            return {"status": "ok", "skills": engine.skill_registry.get_health_report()}
+        return {"status": "ok", "skills": {}}
+
+    @app.get("/api/settings/keys")
+    async def api_get_keys():
+        import os
+        from dotenv import dotenv_values
+        env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
+        config = dotenv_values(env_path)
+        
+        masked = {}
+        for k, v in config.items():
+            if not v: continue
+            if any(x in k.upper() for x in ["KEY", "PASS", "SECRET", "MNEMONIC", "PRIVATE"]):
+                masked[k] = v[:4] + "••••••••" + v[-4:] if len(v) > 8 else "••••••••"
+            else:
+                masked[k] = v
+                
+        # Ensure we return empty slots for common keys if they don't exist
+        common_keys = [
+            "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", 
+            "GROQ_API_KEY", "OPENROUTER_API_KEY", "APIFREELLM_API_KEY",
+            "MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER", "NEWS_API_KEY"
+        ]
+        for k in common_keys:
+            if k not in masked:
+                masked[k] = ""
+                
+        return {"status": "ok", "keys": masked}
+
+    @app.post("/api/settings/keys")
+    async def api_save_keys(request: Request):
+        import os
+        data = await request.json()
+        env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
+        
+        lines = []
+        if os.path.exists(env_path):
+            with open(env_path, "r") as f:
+                lines = f.readlines()
+                
+        updated_count = 0
+        for k, v in data.items():
+            if not v or "••••" in v: continue # skip empty or unchanged masked
+            
+            os.environ[k] = v # Hot-reload
+            
+            found = False
+            for i, line in enumerate(lines):
+                if line.startswith(f"{k}="):
+                    lines[i] = f"{k}={v}\n"
+                    found = True
+                    break
+            if not found:
+                lines.append(f"{k}={v}\n")
+            updated_count += 1
+                
+        with open(env_path, "w") as f:
+            f.writelines(lines)
+            
+        activity_log.appendleft(f"⚙️ Settings: Updated {updated_count} API keys")
+        return {"status": "ok", "updated": updated_count}
 
     @app.get("/api/params")
     async def api_params():

@@ -19,3 +19,9 @@ Flask-SocketIO
 eventlet
 numba
 fastmcp
+pytest
+pytest-asyncio
+ruff
+pydantic
+google-antigravity
+telethon

@@ -192,7 +192,7 @@ async def run_telethon_bot():
                 print("No signal detected.")
         return
 
-    client = TelegramClient('bravo_signal_copier', int(api_id), api_hash)
+    client = TelegramClient('data/sessions/bravo_signal_copier', int(api_id), api_hash)
     agent = TelegramSignalAgent()
     
     @client.on(events.NewMessage)

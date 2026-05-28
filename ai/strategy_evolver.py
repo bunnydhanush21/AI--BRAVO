@@ -14,9 +14,11 @@ import logging
 import random
 import json
 import math
-from datetime import datetime, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 from copy import deepcopy
+
+from backtesting.engine import BacktestEngine
+from core.ranking_db import RankingDB
 
 log = logging.getLogger("BravoEvolver")
 
@@ -45,7 +47,9 @@ class StrategyEvolver:
     # VARIATION GENERATION
     # ──────────────────────────────────────────────────────────────────
 
-    def generate_variations(self, base_params: Dict, n_variations: int = 5) -> List[Dict]:
+    def generate_variations(
+        self, base_params: Dict, n_variations: int = 5
+    ) -> List[Dict]:
         """
         Generate N variations of the base strategy parameters.
         Each variation mutates 1-3 parameters within bounds.
@@ -88,23 +92,28 @@ class StrategyEvolver:
                     new_val = round(max(lo, min(hi, new_val)), 4)
 
                 variant[param] = new_val
-                mutations.append({
-                    "param": param,
-                    "from": current,
-                    "to": new_val,
-                })
+                mutations.append(
+                    {
+                        "param": param,
+                        "from": current,
+                        "to": new_val,
+                    }
+                )
 
-            tag = f"gen{self._generation}_v{i+1}"
-            variations.append({
-                "tag": tag,
-                "params": variant,
-                "mutations": mutations,
-                "generation": self._generation,
-            })
+            tag = f"gen{self._generation}_v{i + 1}"
+            variations.append(
+                {
+                    "tag": tag,
+                    "params": variant,
+                    "mutations": mutations,
+                    "generation": self._generation,
+                }
+            )
 
         log.info(
             "Generated %d variations (generation %d) from base params",
-            len(variations), self._generation,
+            len(variations),
+            self._generation,
         )
 
         return variations
@@ -113,10 +122,12 @@ class StrategyEvolver:
     # PSEUDO-BACKTEST EVALUATION
     # ──────────────────────────────────────────────────────────────────
 
-    def evaluate_variation(self, variation: Dict, historical_trades: List[Dict] = None) -> Dict:
+    def evaluate_variation(
+        self, variation: Dict, historical_trades: List[Dict] = None
+    ) -> Dict:
         """
         Evaluate a strategy variation using historical trade outcomes.
-        
+
         Simulates how the variation's parameter changes would have affected
         historical trade selection and outcomes.
         """
@@ -174,9 +185,9 @@ class StrategyEvolver:
             "mutations": variation["mutations"],
         }
 
-    def _simulate_adjusted_trade(self, trade: Dict,
-                                  target_sl_pct: float,
-                                  target_tp_pct: float) -> Dict:
+    def _simulate_adjusted_trade(
+        self, trade: Dict, target_sl_pct: float, target_tp_pct: float
+    ) -> Dict:
         """
         Simulate how a historical trade would have performed with
         different SL/TP parameters.
@@ -185,7 +196,6 @@ class StrategyEvolver:
         entry = trade.get("entry_price", 0)
         exit_price = trade.get("exit_price", 0)
         action = trade.get("action", "BUY")
-        pnl = trade.get("pnl", 0)
 
         if entry <= 0:
             return sim
@@ -242,7 +252,9 @@ class StrategyEvolver:
         expectancy = (win_rate / 100 * avg_win) - ((1 - win_rate / 100) * avg_loss)
 
         mean_pnl = sum(pnls) / len(pnls)
-        variance = sum((p - mean_pnl) ** 2 for p in pnls) / len(pnls) if len(pnls) > 1 else 0
+        variance = (
+            sum((p - mean_pnl) ** 2 for p in pnls) / len(pnls) if len(pnls) > 1 else 0
+        )
         std = math.sqrt(variance)
         sharpe = (mean_pnl / std * math.sqrt(252)) if std > 0 else 0
 
@@ -260,15 +272,93 @@ class StrategyEvolver:
     # SELECTION & PROMOTION
     # ──────────────────────────────────────────────────────────────────
 
+    # ──────────────────────────────────────────────────────────────────
+    # NATIVE STRATEGY BUILDER (CLAUDE AI)
+    # ──────────────────────────────────────────────────────────────────
+
+    def generate_ai_strategy_rules(self, asset: str = "BTC-USD") -> dict:
+        """
+        Ask Claude to generate a new JSON rule-set for the Backtester.
+        """
+        try:
+            import os
+            from google import genai
+
+            client = genai.Client(
+                api_key=os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+            )
+
+            prompt = (
+                "You are an elite quantitative researcher. We are testing a Native Python Backtester.\n"
+                "Generate a JSON object containing technical rules to BUY and SELL an asset.\n"
+                "Available indicators: ema_9, ema_21, rsi_14, Close\n"
+                "Operators allowed: >, <, >=, <=, ==\n"
+                "\n"
+                "CRITICAL INSTRUCTIONS:\n"
+                "1. Avoid sideways markets: Ensure you use trend confirmation indicators.\n"
+                "2. Avoid curve fitting: These rules will be tested across multiple assets simultaneously to ensure robustness.\n"
+                "3. Focus on Net Profit and Max Drawdown. Higher Reward vs Risk Score wins.\n"
+                "\n"
+                "Format strictly as JSON:\n"
+                "{\n"
+                '  "buy": [{"indicator": "ema_9", "operator": ">", "value": "ema_21"}, {"indicator": "rsi_14", "operator": "<", "value": "30"}],\n'
+                '  "sell": [{"indicator": "ema_9", "operator": "<", "value": "ema_21"}, {"indicator": "rsi_14", "operator": ">", "value": "70"}]\n'
+                "}\n"
+                "Output ONLY the JSON object. Do not include markdown formatting or prose."
+            )
+            response = client.models.generate_content(
+                model="gemini-2.5-pro",
+                contents=prompt,
+                config=genai.types.GenerateContentConfig(
+                    response_mime_type="application/json", temperature=0.7
+                ),
+            )
+
+            return json.loads(response.text.strip())
+        except Exception as e:
+            log.error(f"Failed to generate AI rules: {e}")
+            return None
+
     def evolve_and_select(self, base_params: Dict, n_variations: int = 5) -> Dict:
         """
         Full evolution cycle:
-        1. Generate variations
-        2. Evaluate each
-        3. Select best
-        4. Promote if statistically significant improvement
+        1. Generate AI JSON Rules via Claude
+        2. Test the rules in the BacktestEngine
+        3. Evaluate traditional pseudo-variations
         """
         log.info("━━━ Strategy Evolution Cycle (Gen %d) ━━━", self._generation + 1)
+
+        # 1. Native Strategy Builder (Cross-Asset Backtest & Ranking)
+        ai_rules = self.generate_ai_strategy_rules()
+        if ai_rules:
+            log.info(
+                "Successfully generated Native AI Strategy Rules. Running Cross-Asset Backtest..."
+            )
+            backtester = BacktestEngine(
+                symbols=["BTC-USD", "ETH-USD", "AAPL", "EURUSD=X"], rules=ai_rules
+            )
+            bt_metrics = backtester.run()
+            if bt_metrics:
+                log.info(
+                    f"AI Strategy Backtest Results: Win Rate: {bt_metrics.get('win_rate', 0):.2f}%, Risk/Reward Score: {bt_metrics.get('risk_reward_score', 0):.2f}"
+                )
+
+                # Save to XLSX Ranking Database
+                rank_db = RankingDB()
+                tag = f"gemini_native_v{self._generation}"
+                rank_db.save_and_rank(tag, bt_metrics, json.dumps(ai_rules))
+
+                # If the AI generated strategy has a good score, we could promote it.
+                if bt_metrics.get("risk_reward_score", 0) > 10.0:
+                    log.info(
+                        "🚀 AI Generated Strategy is highly robust! Saving to memory."
+                    )
+                    self.memory.save_strategy_version(
+                        version_tag=tag,
+                        parameters={"rules": ai_rules},
+                        metrics=bt_metrics,
+                        reason="Native Cross-Asset Backtest passed Top Ranking",
+                    )
 
         variations = self.generate_variations(base_params, n_variations)
 
@@ -318,7 +408,8 @@ class StrategyEvolver:
         else:
             log.info(
                 "No significant improvement (best: +%.1f%%, threshold: %d%%)",
-                improvement, self.MIN_IMPROVEMENT_PCT,
+                improvement,
+                self.MIN_IMPROVEMENT_PCT,
             )
 
         return {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MetricsGrid } from './MetricsGrid';
 import { TopMovers } from './TopMovers';
 import { RecentTrades } from './RecentTrades';
+import { FastExecutionPanel } from '@/components/markets/FastExecutionPanel';
 import { Card } from '@/components/ui/Card';
 import { useBackend } from '@/lib/BackendContext';
 
@@ -60,6 +61,8 @@ export function DashboardModule() {
           </div>
         </div>
       </div>
+
+      <FastExecutionPanel />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <TopMovers />

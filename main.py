@@ -23,7 +23,7 @@ logging.basicConfig(
     format="%(asctime)s [AI Bravo] %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("bravo.log", mode="a"),
+        logging.FileHandler("data/logs/bravo.log", mode="a"),
     ]
 )
 
@@ -93,11 +93,7 @@ def main():
         logging.info(f"Prop firm rules loaded: {risk_mgr.firm_name}")
 
         # Remove dashboard thread startup from here - will be handled in async boot
-        # Start MCP Server in a background thread
-        if getattr(args, "mcp", False):
-            logging.info("Starting MCP Server on port 8080...")
-            from mcp_server import run_mcp_server
-            threading.Thread(target=run_mcp_server, args=(exchange, "0.0.0.0", 8080), daemon=True).start()
+
 
 
     else:
@@ -230,16 +226,18 @@ def main():
     async def boot():
         tasks = [asyncio.create_task(engine.run(), name="Engine")]
         
-        # Start MCP Server in a background thread so it doesn't block the async loop
-        from mcp_server import run_mcp_server
-        loop = asyncio.get_running_loop()
-        tasks.append(loop.run_in_executor(None, run_mcp_server, exchange, "0.0.0.0", 8080))
+        # Start MCP Server in a background thread if requested so it doesn't block the async loop
+        if getattr(args, "mcp", False):
+            logging.info("Starting MCP Server on port 8080...")
+            from mcp_server import run_mcp_server
+            loop = asyncio.get_running_loop()
+            tasks.append(loop.run_in_executor(None, run_mcp_server, exchange, "0.0.0.0", 8080))
         
         if mode == "mt5":
             from dashboard.fastapi_server import create_app
             import uvicorn
             app = create_app(engine, exchange, risk_mgr)
-            config = uvicorn.Config(app, host="0.0.0.0", port=5000, log_level="warning")
+            config = uvicorn.Config(app, host="0.0.0.0", port=8000, log_level="warning")
             server = uvicorn.Server(config)
             tasks.append(asyncio.create_task(server.serve(), name="Dashboard"))
         await asyncio.gather(*tasks)

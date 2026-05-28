@@ -24,6 +24,7 @@ export interface BackendState {
     equity_status?: string;
     model_drift?: string;
   };
+  news_events?: any[];
 }
 
 const defaultState: BackendState = {

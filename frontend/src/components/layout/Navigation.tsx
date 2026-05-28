@@ -16,6 +16,8 @@ export const TABS = [
   { id: 'risk', l: 'Risk / Prop Firm' },
   { id: 'ai', l: 'AI Assistant' },
   { id: 'training', l: '🎛️ AI Training' },
+  { id: 'settings', l: '⚙️ Settings' },
+  { id: 'telegram', l: '🚀 Telegram Intel' },
 ];
 
 export function Navigation({ activeTab, setActiveTab }: { activeTab: string, setActiveTab: (t: string) => void }) {

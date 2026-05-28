@@ -482,6 +482,77 @@ class TradingMemory:
         ).fetchone()
         return row["cnt"] if row else 0
 
+    # ──────────────────────────────────────────────────────────────────
+    # NORTH STAR & PERSISTENT CONTEXT
+    # ──────────────────────────────────────────────────────────────────
+
+    def get_decision_history(self, asset: str, limit: int = 5) -> List[Dict]:
+        """Recall past decisions for a specific asset with their outcomes."""
+        conn = self._get_conn()
+        rows = conn.execute("""
+            SELECT timestamp, action, rationale, outcome, pnl, regime
+            FROM trades 
+            WHERE asset = ? AND outcome IS NOT NULL 
+            ORDER BY id DESC LIMIT ?
+        """, (asset, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_pattern_memory(self) -> Dict:
+        """Identify recurring patterns from trade history."""
+        # Find best regime
+        win_rates = self.get_win_rate_by_regime()
+        best_regime = None
+        worst_regime = None
+        if win_rates:
+            best_regime = max(win_rates.items(), key=lambda x: x[1].get('win_rate', x[1].get('wins', 0) / max(1, x[1].get('total', 1))))
+            worst_regime = min(win_rates.items(), key=lambda x: x[1].get('win_rate', x[1].get('wins', 0) / max(1, x[1].get('total', 1))))
+            
+        # Find best asset
+        asset_perf = self.get_performance_by_asset()
+        best_asset = None
+        if asset_perf:
+            best_asset = max(asset_perf.items(), key=lambda x: x[1].get('total_pnl', 0))
+
+        return {
+            "best_regime": best_regime[0] if best_regime else "Unknown",
+            "worst_regime": worst_regime[0] if worst_regime else "Unknown",
+            "best_asset": best_asset[0] if best_asset else "Unknown"
+        }
+
+    def get_contradiction_report(self, asset: str, proposed_action: str, current_regime: str) -> List[str]:
+        """Flag when a proposed signal contradicts historical evidence."""
+        contradictions = []
+        conn = self._get_conn()
+        
+        # Check historical performance for this action + regime
+        row = conn.execute("""
+            SELECT COUNT(*) as total, SUM(CASE WHEN outcome = 'WIN' THEN 1 ELSE 0 END) as wins
+            FROM trades
+            WHERE asset = ? AND action = ? AND regime = ? AND outcome IS NOT NULL
+        """, (asset, proposed_action, current_regime)).fetchone()
+        
+        if row and row['total'] >= 3:
+            wr = (row['wins'] / row['total']) * 100
+            if wr < 30:
+                contradictions.append(
+                    f"Warning: You have historically taken {proposed_action} on {asset} in {current_regime} "
+                    f"regime {row['total']} times with a poor win rate of {wr:.1f}%. Consider holding."
+                )
+                
+        # Check consecutive losses (tilt warning)
+        if self.get_consecutive_losses() >= 3:
+            contradictions.append("Warning: You are on a losing streak (3+ losses). Reduce risk or pause.")
+            
+        return contradictions
+
+    def get_north_star_context(self) -> Dict:
+        """Build a comprehensive context summary across sessions."""
+        return {
+            "sessions": self.get_session_history(limit=5),
+            "adjustments": self.get_adjustment_history(limit=3),
+            "patterns": self.get_pattern_memory()
+        }
+
     def close(self):
         if self._conn:
             self._conn.close()

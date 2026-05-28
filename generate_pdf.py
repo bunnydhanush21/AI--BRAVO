@@ -237,6 +237,15 @@ def main():
     pdf.ln(5)
     render_markdown_file(pdf, 'MANUAL.md')
     
+    # ─── SECTION 3: AI_SUBSCRIPTIONS.md ───
+    pdf.add_page()
+    pdf.set_font('helvetica', 'B', 22)
+    pdf.set_text_color(16, 44, 87)
+    pdf.cell(0, 15, 'Section 3: AI Subscriptions & API Keys', ln=1)
+    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+    pdf.ln(5)
+    render_markdown_file(pdf, 'AI_SUBSCRIPTIONS.md')
+    
     # Output to file
     output_filename = 'Project_Documentation.pdf'
     pdf.output(output_filename)
