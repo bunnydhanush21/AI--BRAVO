@@ -25,7 +25,7 @@ logging.basicConfig(
     format="%(asctime)s [AI Bravo] %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("bravo.log", mode="a"),
+        logging.FileHandler("data/logs/bravo.log", mode="a"),
     ]
 )
 
@@ -76,6 +76,7 @@ def main():
     # Risk Manager (Standard risk for now, will be upgraded in Phase 4)
     risk_mgr = None
 
+    # Start MCP Server in a background thread if requested
     if getattr(args, "mcp", False):
         logging.info("Starting MCP Server on port 8080...")
         from mcp_server import run_mcp_server
@@ -196,10 +197,12 @@ def main():
     async def boot():
         tasks = [asyncio.create_task(engine.run(), name="Engine")]
         
-        # Start MCP Server in a background thread
-        from mcp_server import run_mcp_server
-        loop = asyncio.get_running_loop()
-        tasks.append(loop.run_in_executor(None, run_mcp_server, exchange, "0.0.0.0", 8080))
+        # Start MCP Server in a background thread if requested so it doesn't block the async loop
+        if getattr(args, "mcp", False):
+            logging.info("Starting MCP Server on port 8080...")
+            from mcp_server import run_mcp_server
+            loop = asyncio.get_running_loop()
+            tasks.append(loop.run_in_executor(None, run_mcp_server, exchange, "0.0.0.0", 8080))
         
         # Start Dashboard Server
         from dashboard.fastapi_server import create_app
@@ -214,7 +217,6 @@ def main():
         
         # Start Autonomous Market Scanner (Trading)
         tasks.append(asyncio.create_task(autonomous_scanner.start(), name="AutonomousScanner"))
-        
         await asyncio.gather(*tasks)
 
     try:

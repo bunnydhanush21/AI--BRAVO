@@ -1,21 +1,50 @@
-hyperliquid-python-sdk
-# MetaTrader5 (Windows only, requires specialized setup on Mac)
-# MetaTrader5
-anthropic
-openai
-google-genai
-python-dotenv
-aiohttp
-requests
-pandas
-numpy
-scikit-learn
-joblib
-eth-account
-websocket-client
-Flask
-flask-cors
-Flask-SocketIO
-eventlet
-numba
-fastmcp
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# AI Bravo — Python Dependencies
+# Pin major versions for reproducibility
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+# ── Web Framework (Backend API) ──
+fastapi>=0.115.0,<1.0
+uvicorn[standard]>=0.30.0,<1.0
+pydantic>=2.0,<3.0
+pydantic-settings>=2.3.0,<3.0
+
+# ── Exchange Connectivity ──
+hyperliquid-python-sdk>=0.4.0
+# MetaTrader5  # Windows only — requires specialized setup on Mac/Linux
+
+# ── AI / LLM Providers ──
+openai>=1.30.0,<2.0
+anthropic>=0.40.0,<1.0
+google-genai>=1.0.0
+
+# ── Configuration ──
+python-dotenv>=1.0.0,<2.0
+
+# ── HTTP / Networking ──
+aiohttp>=3.9.0,<4.0
+requests>=2.31.0,<3.0
+
+# ── Data Processing ──
+pandas>=2.2.0,<3.0
+numpy>=1.26.0,<3.0
+scikit-learn>=1.5.0,<2.0
+joblib>=1.4.0,<2.0
+
+# ── Blockchain (Perps Mode) ──
+eth-account>=0.12.0,<1.0
+websocket-client>=1.7.0,<2.0
+
+# ── Performance ──
+numba>=0.60.0,<1.0
+
+# ── MCP Server ──
+fastmcp>=2.0.0
+
+# ── Telegram Intelligence ──
+telethon>=1.36.0,<2.0
+
+# ── Testing & Linting ──
+pytest>=8.0.0,<9.0
+pytest-asyncio>=0.23.0,<1.0
+ruff>=0.5.0

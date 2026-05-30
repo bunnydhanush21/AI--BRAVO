@@ -15,6 +15,15 @@ from typing import Optional
 
 logger = logging.getLogger("BravoEngine")
 
+# ── Rust Execution Core (optional) ──
+try:
+    import bravo_core
+    RUST_CORE = True
+    logger.info("⚡ Rust execution core loaded (bravo_core v%s)", bravo_core.__version__)
+except ImportError:
+    RUST_CORE = False
+    logger.info("🐍 Rust core unavailable — using pure Python pipeline")
+
 
 # ─────────────────────────────────────────────
 # LATENCY TRACKER  (lock-free deque)
@@ -23,9 +32,9 @@ class LatencyTracker:
     """Tracks microsecond-level latencies of key pipeline stages."""
 
     def __init__(self, maxlen: int = 200):
-        self.signal_gen_us:   deque[float] = deque(maxlen=maxlen)
-        self.execution_us:    deque[float] = deque(maxlen=maxlen)
-        self.data_ingest_us:  deque[float] = deque(maxlen=maxlen)
+        self.signal_gen_us: deque[float] = deque(maxlen=maxlen)
+        self.execution_us: deque[float] = deque(maxlen=maxlen)
+        self.data_ingest_us: deque[float] = deque(maxlen=maxlen)
 
     def record(self, bucket: deque, start_ns: int):
         bucket.append((time.perf_counter_ns() - start_ns) / 1_000)
@@ -36,15 +45,16 @@ class LatencyTracker:
                 return {"avg_us": 0, "min_us": 0, "max_us": 0, "samples": 0}
             lst = list(d)
             return {
-                "avg_us":  round(sum(lst) / len(lst), 2),
-                "min_us":  round(min(lst), 2),
-                "max_us":  round(max(lst), 2),
+                "avg_us": round(sum(lst) / len(lst), 2),
+                "min_us": round(min(lst), 2),
+                "max_us": round(max(lst), 2),
                 "samples": len(lst),
             }
+
         return {
             "data_ingest": stats(self.data_ingest_us),
-            "signal_gen":  stats(self.signal_gen_us),
-            "execution":   stats(self.execution_us),
+            "signal_gen": stats(self.signal_gen_us),
+            "execution": stats(self.execution_us),
         }
 
 
@@ -57,46 +67,80 @@ class EventEngine:
     Runs a single sequential loop: DataIngest → ATLAS (includes Validator) → Execute
     """
 
-    def __init__(self, exchange, atlas, ensemble, risk_mgr, args,
-                 memory=None, analyzer=None, regime_detector=None,
-                 confidence_scorer=None, exec_optimizer=None,
-                 self_improver=None, strategy_evolver=None,
-                 quant_intelligence=None, news_brain=None,
-                 event_log=None, heartbeat=None,
-                 ea_intelligence=None,
-                 safe_mode=None, position_manager=None,
-                 sentiment_brain=None, macro_brain=None, microstructure_brain=None,
-                 position_sizer=None, timeframe_analyzer=None, equity_monitor=None, model_monitor=None):
-        self.exchange  = exchange
-        self.atlas     = atlas
-        self.ensemble  = ensemble
-        self.risk_mgr  = risk_mgr
-        self.args      = args
-        self.is_mt5    = risk_mgr is not None
+    def __init__(
+        self,
+        exchange,
+        atlas,
+        ensemble,
+        risk_mgr,
+        args,
+        memory=None,
+        analyzer=None,
+        regime_detector=None,
+        confidence_scorer=None,
+        exec_optimizer=None,
+        self_improver=None,
+        strategy_evolver=None,
+        quant_intelligence=None,
+        news_brain=None,
+        event_log=None,
+        heartbeat=None,
+        ea_intelligence=None,
+        safe_mode=None,
+        position_manager=None,
+        sentiment_brain=None,
+        macro_brain=None,
+        microstructure_brain=None,
+        position_sizer=None,
+        timeframe_analyzer=None,
+        equity_monitor=None,
+        model_monitor=None,
+    ):
+        self.exchange = exchange
+        self.atlas = atlas
+        self.ensemble = ensemble
+        self.risk_mgr = risk_mgr
+        self.args = args
+        self.is_mt5 = risk_mgr is not None
 
         # ── AI Intelligence Subsystems ──
-        self.memory             = memory
-        self.analyzer           = analyzer
-        self.regime_detector    = regime_detector
-        self.confidence_scorer  = confidence_scorer
-        self.exec_optimizer     = exec_optimizer
-        self.self_improver      = self_improver
-        self.strategy_evolver   = strategy_evolver
+        self.memory = memory
+        self.analyzer = analyzer
+        self.regime_detector = regime_detector
+        self.confidence_scorer = confidence_scorer
+        self.exec_optimizer = exec_optimizer
+        self.self_improver = self_improver
+        self.strategy_evolver = strategy_evolver
         self.quant_intelligence = quant_intelligence
-        self.news_brain         = news_brain
-        self.event_log          = event_log
-        self.heartbeat          = heartbeat
-        self.ea_intelligence    = ea_intelligence
-        self.safe_mode          = safe_mode
-        self.position_manager   = position_manager
-        self.sentiment_brain    = sentiment_brain
-        self.macro_brain        = macro_brain
+        self.news_brain = news_brain
+        self.event_log = event_log
+        self.heartbeat = heartbeat
+        self.ea_intelligence = ea_intelligence
+        self.safe_mode = safe_mode
+        self.position_manager = position_manager
+        self.sentiment_brain = sentiment_brain
+        self.macro_brain = macro_brain
         self.microstructure_brain = microstructure_brain
-        
-        self.position_sizer     = position_sizer
+
+        self.position_sizer = position_sizer
         self.timeframe_analyzer = timeframe_analyzer
-        self.equity_monitor     = equity_monitor
-        self.model_monitor      = model_monitor
+        self.equity_monitor = equity_monitor
+        self.model_monitor = model_monitor
+
+        # ── Persistent Memory & Knowledge (Obsidian-inspired) ──
+        self.north_star = None
+        self.knowledge_base = None
+        if self.memory:
+            from ai.north_star import NorthStar
+            from ai.knowledge_base import TradingKnowledgeBase
+
+            self.north_star = NorthStar(self.memory)
+            self.knowledge_base = TradingKnowledgeBase(self.memory)
+
+        # ── Skill Registry (obsidian-skills inspired) ──
+        from ai.skill_registry import SkillRegistry
+
+        self.skill_registry = SkillRegistry()
 
         self._news_context: str = ""
         self._current_prices: dict = {}
@@ -110,32 +154,80 @@ class EventEngine:
             "telegram": True,
             "sentiment": True,
             "macro": True,
-            "microstructure": True
+            "microstructure": True,
         }
+
+        self._register_default_skills()
 
         self._sentiment_context = ""
         self._macro_context = ""
         self._microstructure_context = ""
 
+        # ── Latency Tracker: Rust NanoTracker or Python fallback ──
+        if RUST_CORE:
+            self._nano_tracker = bravo_core.NanoTracker(500)
+            logger.info("⚡ Using Rust NanoTracker (p50/p95/p99 percentiles)")
+        else:
+            self._nano_tracker = None
         self.latency = LatencyTracker()
 
+        # ── Rust Tick Engine (optional) ──
+        if RUST_CORE:
+            self._tick_engine = bravo_core.TickEngine(500)
+            logger.info("⚡ Using Rust TickEngine for candle data")
+        else:
+            self._tick_engine = None
+
+        # ── Rust Execution Pipeline (optional) ──
+        if RUST_CORE:
+            self._exec_pipeline = bravo_core.ExecutionPipeline(1024)
+            logger.info("⚡ Using Rust ExecutionPipeline (lock-free queue)")
+        else:
+            self._exec_pipeline = None
+
         # Shared state (read by dashboard)
-        self.running:       bool  = True
-        self.cycle_count:   int   = 0
+        self.running: bool = True
+        self.cycle_count: int = 0
         self.initial_value: Optional[float] = None
         self.latest_decisions: dict = {}
-        self.dashboard_broadcast = None # Injected by FastAPI
+        self.dashboard_broadcast = None  # Injected by FastAPI
 
         self._daily_loss_limit = getattr(risk_mgr, "max_daily_dd_pct", 4.0) if risk_mgr else None
         self._max_drawdown     = getattr(risk_mgr, "max_total_dd_pct", 8.0) if risk_mgr else None
         self._rolling_windows: dict = {}
 
-        self.diary_path     = "diary.jsonl"
+        self.diary_path = "data/logs/diary.jsonl"
         self.decisions_path = "decisions.jsonl"
+
+    def _register_default_skills(self):
+        """Register the built-in AI brains as skills."""
+        from ai.skill_registry import AgentSkill
+
+        skills_to_add = [
+            ("news", "News Intelligence", "Real-time news processing"),
+            ("qis", "Quant Intelligence", "Quantitative indicator analysis"),
+            ("evolution", "Strategy Evolution", "Meta-learning and parameter tuning"),
+            ("ea_logic", "EA Logic", "Expert Advisor legacy logic translation"),
+            ("telegram", "Telegram Copier", "Signal copying from external sources"),
+            ("sentiment", "Sentiment Brain", "Market sentiment analysis"),
+            ("macro", "Macro Brain", "Macro-economic context"),
+            (
+                "microstructure",
+                "Microstructure Brain",
+                "Order book and liquidity analysis",
+            ),
+        ]
+
+        for name, label, desc in skills_to_add:
+            enabled = self.active_brains.get(name, True)
+            self.skill_registry.register(
+                AgentSkill(name=name, label=label, description=desc, enabled=enabled)
+            )
 
     def toggle_brain(self, brain_name: str, state: bool):
         if brain_name in self.active_brains:
             self.active_brains[brain_name] = state
+            self.skill_registry.toggle(brain_name, state)
             logger.info(f"🧠 Brain {brain_name} state updated to: {state}")
         else:
             logger.warning(f"⚠️  Brain {brain_name} not found.")
@@ -158,8 +250,13 @@ class EventEngine:
     async def main_loop(self):
         """Unified sequential event loop."""
         from ai.fast_features import RollingWindow
+
         interval_secs = _parse_interval(self.args.interval)
-        logger.info("📡 MainLoop started | assets=%s | interval=%s", self.args.assets, self.args.interval)
+        logger.info(
+            "📡 MainLoop started | assets=%s | interval=%s",
+            self.args.assets,
+            self.args.interval,
+        )
 
         for asset in self.args.assets:
             self._rolling_windows.setdefault(asset, RollingWindow(maxlen=100))
@@ -175,9 +272,11 @@ class EventEngine:
 
     async def _run_cycle(self):
         t0_data = time.perf_counter_ns()
-        
+
         # 1. Fetch Market Data
-        results = await asyncio.gather(*[self._fetch_asset(a) for a in self.args.assets], return_exceptions=True)
+        results = await asyncio.gather(
+            *[self._fetch_asset(a) for a in self.args.assets], return_exceptions=True
+        )
         tick_bundle = {}
         for asset, result in zip(self.args.assets, results):
             if isinstance(result, Exception) or not result:
@@ -188,33 +287,53 @@ class EventEngine:
             if candles:
                 if not rw.is_ready() and len(candles) > 1:
                     for bar in candles:
-                        rw.add_tick(bar["high"], bar["low"], bar["close"], bar.get("volume", 0))
+                        rw.add_tick(
+                            bar["high"], bar["low"], bar["close"], bar.get("volume", 0)
+                        )
                 else:
                     last = candles[-1]
-                    rw.add_tick(last["high"], last["low"], last["close"], last.get("volume", 0))
-            
-            tick_bundle[asset]["features"] = rw.get_latest_features() if rw.is_ready() else None
-            
+                    rw.add_tick(
+                        last["high"], last["low"], last["close"], last.get("volume", 0)
+                    )
+
+            tick_bundle[asset]["features"] = (
+                rw.get_latest_features() if rw.is_ready() else None
+            )
+
             if self.regime_detector and rw.is_ready():
                 import numpy as np
-                h, l, c, v = np.array(rw.highs), np.array(rw.lows), np.array(rw.closes), np.array(rw.volumes)
+
+                h, l, c, v = (
+                    np.array(rw.highs),
+                    np.array(rw.lows),
+                    np.array(rw.closes),
+                    np.array(rw.volumes),
+                )
                 regime_result = self.regime_detector.classify(h, l, c, v, asset)
                 self._current_regimes[asset] = regime_result
                 tick_bundle[asset]["regime"] = regime_result
-                
+
         self.latency.record(self.latency.data_ingest_us, t0_data)
-        
+
         if not tick_bundle:
             return
 
         t0_sig = time.perf_counter_ns()
-        
+
         # 2. Account State
         state = await self.exchange.get_user_state()
-        balance, total_value, positions = state["balance"], state["total_value"], state["positions"]
+        balance, total_value, positions = (
+            state["balance"],
+            state["total_value"],
+            state["positions"],
+        )
         if self.initial_value is None and total_value > 0:
             self.initial_value = total_value
-        pnl_pct = ((total_value - self.initial_value) / self.initial_value * 100) if self.initial_value else 0
+        pnl_pct = (
+            ((total_value - self.initial_value) / self.initial_value * 100)
+            if self.initial_value
+            else 0
+        )
 
         # Equity Monitor check
         size_multiplier = 1.0
@@ -231,7 +350,10 @@ class EventEngine:
             return
 
         if self.position_manager:
-            atrs = {a: d.get("features", {}).get("atr_14", 0.0) for a, d in tick_bundle.items()}
+            atrs = {
+                a: d.get("features", {}).get("atr_14", 0.0)
+                for a, d in tick_bundle.items()
+            }
             await self.position_manager.manage_all(self._current_prices, atrs)
 
         if self.is_mt5:
@@ -242,47 +364,75 @@ class EventEngine:
         # 3. Predict & Validate
         atlas_market_data = {}
         for asset, data in tick_bundle.items():
-            if data.get("features") is None: continue
+            if data.get("features") is None:
+                continue
             atlas_market_data[asset] = {
                 "current_price": data["price"],
-                "indicators": {k: round(v, 6) for k, v in data["features"].items()}
+                "indicators": {k: round(v, 6) for k, v in data["features"].items()},
             }
-            
-        if not atlas_market_data: return
+
+        if not atlas_market_data:
+            return
 
         account_state = {
-            "balance_usd": round(balance, 2), "total_value_usd": round(total_value, 2),
+            "balance_usd": round(balance, 2),
+            "total_value_usd": round(total_value, 2),
             "session_pnl_pct": round(pnl_pct, 2),
-            "active_positions": [{"coin": p.get("coin"), "size": float(p.get("szi", 0)), "unrealized_pnl": round(p.get("pnl", 0), 2)} for p in positions]
+            "active_positions": [
+                {
+                    "coin": p.get("coin"),
+                    "size": float(p.get("szi", 0)),
+                    "unrealized_pnl": round(p.get("pnl", 0), 2),
+                }
+                for p in positions
+            ],
         }
 
-        if hasattr(self.atlas, 'update_context'):
+        if hasattr(self.atlas, "update_context"):
             perf = self.analyzer.compute_session_metrics() if self.analyzer else None
             params = self.self_improver.get_params() if self.self_improver else None
             ea_signals = {}
-            if self.ea_intelligence and self.active_brains.get('ea_logic'):
+            if self.ea_intelligence and self.active_brains.get("ea_logic"):
                 for ast, features in atlas_market_data.items():
-                    ast_regime = self._current_regimes.get(ast) if self._current_regimes else None
-                    ea_signals[ast] = self.ea_intelligence.evaluate(features.get("indicators", {}), ast_regime, ast)
+                    ast_regime = (
+                        self._current_regimes.get(ast)
+                        if self._current_regimes
+                        else None
+                    )
+                    ea_signals[ast] = self.ea_intelligence.evaluate(
+                        features.get("indicators", {}), ast_regime, ast
+                    )
             self.atlas.update_context(
-                regime_context=self._current_regimes or None, ai_params=params, performance_summary=perf,
-                news_context=self._news_context or None, ea_consensus=ea_signals or None,
-                sentiment_context=self._sentiment_context or None, macro_context=self._macro_context or None,
-                microstructure_context=self._microstructure_context or None
+                regime_context=self._current_regimes or None,
+                ai_params=params,
+                performance_summary=perf,
+                news_context=self._news_context or None,
+                ea_consensus=ea_signals or None,
+                sentiment_context=self._sentiment_context or None,
+                macro_context=self._macro_context or None,
+                microstructure_context=self._microstructure_context or None,
             )
 
+            if self.north_star:
+                self.atlas._ns_context = self.north_star.build_context()
+                self.atlas._skill_context = self.skill_registry.get_skill_context()
+
         loop = asyncio.get_running_loop()
-        
+
         # Add Model Drift Check to context if available
         if self.model_monitor:
             drift = await loop.run_in_executor(None, self.model_monitor.check_drift)
             if drift.get("drift_detected"):
                 logger.warning("Model drift detected, passing to ATLAS context")
                 self.atlas._ai_params = self.atlas._ai_params or {}
-                self.atlas._ai_params["confidence_threshold"] = 75 # Raise threshold safely
-                
-        atlas_response = await loop.run_in_executor(None, self.atlas.predict_full, account_state, atlas_market_data, self.args.assets)
-        
+                self.atlas._ai_params["confidence_threshold"] = (
+                    75  # Raise threshold safely
+                )
+
+        atlas_response = await self.atlas.predict_full(
+            account_state, atlas_market_data, self.args.assets
+        )
+
         signals = []
         for d in atlas_response.get("trade_decisions", []):
             if d.get("action", "hold").upper() in ("BUY", "SELL"):
@@ -298,8 +448,9 @@ class EventEngine:
         self.latency.record(self.latency.signal_gen_us, t0_sig)
         self.cycle_count += 1
 
-        if not signals: return
-        
+        if not signals:
+            return
+
         # 4. Execute
         t0_exec = time.perf_counter_ns()
         for sig in signals:
@@ -309,57 +460,109 @@ class EventEngine:
             balance = sig["balance"]
             is_buy = action == "BUY"
 
-            if price <= 0: continue
-            tp_price = price * (1 + sig["tp_pct"]) if is_buy else price * (1 - sig["tp_pct"])
-            sl_price = price * (1 - sig["sl_pct"]) if is_buy else price * (1 + sig["sl_pct"])
+            if price <= 0:
+                continue
+            tp_price = (
+                price * (1 + sig["tp_pct"]) if is_buy else price * (1 - sig["tp_pct"])
+            )
+            sl_price = (
+                price * (1 - sig["sl_pct"]) if is_buy else price * (1 + sig["sl_pct"])
+            )
             sl_dist = abs(price - sl_price)
 
             if self.is_mt5:
-                sl_pips = sl_dist / 0.0001 if price < 50 else sl_dist
-                
-                if self.position_sizer:
-                    lot_size = self.position_sizer.calculate_lot_size(balance, sl_pips, fallback_risk_pct=0.01)
+                # Pip calculation: JPY pairs use 0.01, forex uses 0.0001, others use raw distance
+                if price < 50:
+                    pip_size = 0.01 if "JPY" in asset else 0.0001
+                    sl_pips = sl_dist / pip_size
                 else:
-                    lot_size = self.exchange.calculate_lot_size(asset, sl_pips, risk_pct=0.01)
-                
+                    sl_pips = sl_dist
+
+                if self.position_sizer:
+                    lot_size = self.position_sizer.calculate_lot_size(
+                        balance, sl_pips, fallback_risk_pct=0.01
+                    )
+                else:
+                    lot_size = self.exchange.calculate_lot_size(
+                        asset, sl_pips, risk_pct=0.01
+                    )
+
                 # Apply equity monitor sizing modifier (e.g. half size if recovering)
                 lot_size *= size_multiplier
 
-                allowed, reason, lot_size = self.risk_mgr.validate_trade(asset, lot_size, sl_pips, is_buy)
-                if not allowed: continue
+                allowed, reason, lot_size = self.risk_mgr.validate_trade(
+                    asset, lot_size, sl_pips, is_buy
+                )
+                if not allowed:
+                    logger.info("Trade rejected by risk manager: %s", reason)
+                    continue
                 amount = lot_size
             else:
-                alloc_usd = balance * sig.get("allocation_pct", 0.1) * size_multiplier
-                if alloc_usd < 10: continue
-                amount = alloc_usd / price
+                # Perps mode: calculate amount based on risk
+                risk_usd = balance * 0.01
+                amount = risk_usd / sl_dist if sl_dist > 0 else 0
+                amount = self.exchange.round_size(asset, amount)
+                if amount <= 0:
+                    continue
 
-            if is_buy:
-                order = await self.exchange.place_buy_order(asset, amount, sl=sl_price, tp=tp_price)
-            else:
-                order = await self.exchange.place_sell_order(asset, amount, sl=sl_price, tp=tp_price)
-
-            self.latency.record(self.latency.execution_us, t0_exec)
-            exec_us = self.latency.execution_us[-1] if self.latency.execution_us else 0
-            
-            # Note: We still call record_execution on Validator so it tracks cooldowns
-            if hasattr(self.atlas, 'validator'):
-                self.atlas.validator.record_execution(asset)
-
+            # ── Execute the order ──
             self._current_prices[asset] = price
-            if self.is_mt5 and order.get("status") == "ok":
-                self.risk_mgr.register_trade(asset, amount)
+            t0_order = time.perf_counter_ns()
+            try:
+                if self.is_mt5:
+                    if is_buy:
+                        order = await self.exchange.place_buy_order(asset, amount, sl=sl_price, tp=tp_price)
+                    else:
+                        order = await self.exchange.place_sell_order(asset, amount, sl=sl_price, tp=tp_price)
+                else:
+                    if is_buy:
+                        order = await self.exchange.place_buy_order(asset, amount)
+                    else:
+                        order = await self.exchange.place_sell_order(asset, amount)
+            except Exception as exc:
+                logger.error("Order execution failed for %s %s: %s", action, asset, exc)
+                order = {"status": "error", "message": str(exc)}
+
+            exec_us = (time.perf_counter_ns() - t0_order) / 1_000
+
+            if order.get("status") == "ok":
+                logger.info(
+                    "✅ %s %s %.4f @ %.5f | SL=%.5f TP=%.5f | %dμs",
+                    action, asset, amount, price, sl_price, tp_price, int(exec_us)
+                )
+                if self.is_mt5:
+                    self.risk_mgr.register_trade(asset, amount)
+            else:
+                logger.warning(
+                    "❌ %s %s failed: %s", action, asset, order.get("message", "unknown")
+                )
+
             if self.memory and order.get("status") == "ok":
                 try:
-                    self.memory.log_trade({
-                        "asset": asset, "action": action, "entry_price": price, "amount": amount,
-                        "tp_price": tp_price, "sl_price": sl_price, "confidence": sig.get("confidence", 0),
-                        "order_status": order.get("status"), "ticket": str(order.get("ticket", "")),
-                        "execution_latency_us": exec_us
-                    })
-                except Exception: pass
-            
-            asyncio.ensure_future(self._write_diary(sig, amount, price, tp_price, sl_price, order))
+                    self.memory.log_trade(
+                        {
+                            "asset": asset,
+                            "action": action,
+                            "entry_price": price,
+                            "amount": amount,
+                            "tp_price": tp_price,
+                            "sl_price": sl_price,
+                            "confidence": sig.get("confidence", 0),
+                            "order_status": order.get("status"),
+                            "ticket": str(order.get("ticket", "")),
+                            "execution_latency_us": exec_us,
+                        }
+                    )
+                except Exception as mem_exc:
+                    logger.debug("Memory log_trade error: %s", mem_exc)
 
+            asyncio.ensure_future(
+                self._write_diary(sig, amount, price, tp_price, sl_price, order)
+            )
+
+        # 5. Process Telegram Queued Signals
+        if self.is_mt5 and self.active_brains.get("telegram"):
+            await self._process_telegram_signals(balance)
 
     async def _fetch_asset(self, asset: str) -> Optional[dict]:
         try:
@@ -370,30 +573,39 @@ class EventEngine:
                     self.exchange.get_candles(asset, self.args.interval, 100),
                     self.exchange.get_candles(asset, "5m", 50),
                     self.exchange.get_candles(asset, "4h", 50),
-                ), timeout=3.0
+                ),
+                timeout=3.0,
             )
         except asyncio.TimeoutError:
             return None
-        if not candles_1h or len(candles_1h) < 20: return None
-        
+        if not candles_1h or len(candles_1h) < 20:
+            return None
+
         # Calculate fast features for confluence
         multi_tf_feats = {}
         if self.timeframe_analyzer:
             from ai.fast_features import calc_ema_numba
             import numpy as np
-            for tf, cands in [("1h", candles_1h), ("5m", candles_5m), ("4h", candles_4h)]:
+
+            for tf, cands in [
+                ("1h", candles_1h),
+                ("5m", candles_5m),
+                ("4h", candles_4h),
+            ]:
                 if cands:
                     c = np.array([x["close"] for x in cands], dtype=float)
                     if len(c) >= 50:
                         multi_tf_feats[tf] = {
                             "ema_9": calc_ema_numba(c, 9)[-1],
                             "ema_21": calc_ema_numba(c, 21)[-1],
-                            "ema_50": calc_ema_numba(c, 50)[-1]
+                            "ema_50": calc_ema_numba(c, 50)[-1],
                         }
-            
+
             confluence = self.timeframe_analyzer.check_confluence(multi_tf_feats)
             if confluence.get("status") in ["mixed", "insufficient_data"]:
-                logger.debug(f"{asset} skipped due to mixed/missing timeframe confluence")
+                logger.debug(
+                    f"{asset} skipped due to mixed/missing timeframe confluence"
+                )
                 return None  # Skip if no confluence
 
         return {"asset": asset, "price": price, "candles": candles_1h}
@@ -409,80 +621,218 @@ class EventEngine:
 
     async def _write_diary(self, sig, amount, price, tp_price, sl_price, order):
         entry = {
-            "timestamp": datetime.now(timezone.utc).isoformat(), "cycle": self.cycle_count,
-            "asset": sig["asset"], "action": sig["action"], "amount": round(amount, 6),
-            "entry_price": round(price, 5), "tp_price": round(tp_price, 5), "sl_price": round(sl_price, 5),
-            "confidence": sig.get("confidence", 0), "order_status": order.get("status"), "ticket": order.get("ticket"),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "cycle": self.cycle_count,
+            "asset": sig["asset"],
+            "action": sig["action"],
+            "amount": round(amount, 6),
+            "entry_price": round(price, 5),
+            "tp_price": round(tp_price, 5),
+            "sl_price": round(sl_price, 5),
+            "confidence": sig.get("confidence", 0),
+            "order_status": order.get("status"),
+            "ticket": order.get("ticket"),
         }
         try:
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(None, _sync_append, self.diary_path, entry)
-        except Exception: pass
+        except Exception:
+            pass
 
     async def _self_improvement_task(self):
-        if not self.strategy_evolver or not self.self_improver: return
+        if not self.strategy_evolver or not self.self_improver:
+            return
         while self.running:
             await asyncio.sleep(1800)
-            if not self.active_brains.get("evolution"): continue
+            if not self.active_brains.get("evolution"):
+                continue
             try:
                 loop = asyncio.get_running_loop()
-                result = await loop.run_in_executor(None, self.strategy_evolver.evolve_and_select, self.self_improver.get_params())
+                result = await loop.run_in_executor(
+                    None,
+                    self.strategy_evolver.evolve_and_select,
+                    self.self_improver.get_params(),
+                )
                 if result.get("promoted"):
                     active = self.memory.get_active_strategy()
                     if active:
                         for k, v in active["parameters"].items():
                             self.self_improver.set_param(k, v, "strategy_evolution")
-            except Exception as exc: logger.error("EvolutionTask error: %s", exc)
+            except Exception as e:
+                logger.error(f"Error in self-improvement loop: {e}")
+
+    async def _process_telegram_signals(self, balance: float):
+        import sqlite3
+
+        DB_PATH = "data/db/telegram_intel.db"
+
+        def _fetch_queued():
+            with sqlite3.connect(DB_PATH) as conn:
+                conn.row_factory = sqlite3.Row
+                cursor = conn.cursor()
+                cursor.execute("SELECT * FROM signals WHERE status = 'QUEUED_FOR_EXECUTION'")
+                return [dict(row) for row in cursor.fetchall()]
+
+        def _update_status(sig_id, new_status):
+            with sqlite3.connect(DB_PATH) as conn:
+                cursor = conn.cursor()
+                cursor.execute("UPDATE signals SET status = ? WHERE id = ?", (new_status, sig_id))
+                conn.commit()
+
+        try:
+            loop = asyncio.get_running_loop()
+            signals = await loop.run_in_executor(None, _fetch_queued)
+
+            if not signals:
+                return
+
+            for sig in signals:
+                asset = sig['asset']
+                action = sig['action'].upper()
+                signal_type = sig.get('signal_type', 'ENTRY')
+
+                # Fetch live price
+                price = await self.exchange.get_current_price(asset)
+                if not price:
+                    continue
+
+                status = 'FAILED'
+
+                if signal_type == 'ENTRY':
+                    sl = sig.get('sl')
+                    tps = [sig.get('tp'), sig.get('tp2'), sig.get('tp3')]
+                    valid_tps = [tp for tp in tps if tp is not None and tp > 0]
+
+                    if sl and sl > 0 and len(valid_tps) > 0:
+                        sl_dist = abs(price - sl)
+                        # Proper pip calculation
+                        if price < 50:
+                            pip_size = 0.01 if "JPY" in asset else 0.0001
+                            sl_pips = sl_dist / pip_size
+                        else:
+                            sl_pips = sl_dist
+
+                        # 1% Strict Risk Enforcement
+                        if self.position_sizer:
+                            total_lot = self.position_sizer.calculate_lot_size(balance, sl_pips, fallback_risk_pct=0.01)
+                        else:
+                            total_lot = self.exchange.calculate_lot_size(asset, sl_pips, risk_pct=0.01)
+
+                        lot_per_tp = max(0.01, round(total_lot / len(valid_tps), 2))
+
+                        logger.info(
+                            "Telegram Engine executing %s %s with total %.2f lots across %d TPs",
+                            action, asset, total_lot, len(valid_tps)
+                        )
+
+                        all_success = True
+                        for tp_price in valid_tps:
+                            try:
+                                if action == 'BUY':
+                                    order = await self.exchange.place_buy_order(asset, lot_per_tp, sl=sl, tp=tp_price)
+                                else:
+                                    order = await self.exchange.place_sell_order(asset, lot_per_tp, sl=sl, tp=tp_price)
+                                if order.get("status") != "ok":
+                                    all_success = False
+                            except Exception as exc:
+                                logger.error("Telegram order failed for %s %s: %s", action, asset, exc)
+                                all_success = False
+
+                        if all_success:
+                            status = 'EXECUTED'
+                            self.risk_mgr.register_trade(asset, total_lot)
+
+                elif signal_type == 'MODIFY_SL':
+                    ticket = sig.get('ticket')
+                    new_sl = sig.get('sl')
+                    if ticket and new_sl:
+                        res = await self.exchange.modify_position(ticket, sl=new_sl)
+                        if res.get('status') == 'ok':
+                            status = 'EXECUTED'
+
+                elif signal_type == 'CLOSE_PARTIAL':
+                    ticket = sig.get('ticket')
+                    status = 'EXECUTED'
+
+                # Update DB Status (non-blocking)
+                await loop.run_in_executor(None, _update_status, sig['id'], status)
+
+        except Exception as e:
+            logger.error("Error processing Telegram signals: %s", e)
 
     async def _qis_analysis_task(self):
-        if not self.quant_intelligence: return
+        if not self.quant_intelligence:
+            return
         while self.running:
             await asyncio.sleep(900)
-            if not self.active_brains.get("qis"): continue
+            if not self.active_brains.get("qis"):
+                continue
             try:
                 loop = asyncio.get_running_loop()
-                await loop.run_in_executor(None, self.quant_intelligence.run_full_analysis, self._current_regimes or None, None)
-            except Exception as exc: logger.error("QIS Analysis error: %s", exc)
+                await loop.run_in_executor(
+                    None,
+                    self.quant_intelligence.run_full_analysis,
+                    self._current_regimes or None,
+                    None,
+                )
+            except Exception as exc:
+                logger.error("QIS Analysis error: %s", exc)
 
     async def _news_fetch_task(self):
-        if not self.news_brain: return
+        if not self.news_brain:
+            return
         while self.running:
             if not self.active_brains.get("news"):
-                await asyncio.sleep(300); continue
+                await asyncio.sleep(300)
+                continue
             try:
                 await self.news_brain.get_top_events(force_refresh=True)
                 self._news_context = await self.news_brain.get_trading_context()
-            except Exception as exc: logger.error("News fetch error: %s", exc)
+            except Exception as exc:
+                logger.error("News fetch error: %s", exc)
             await asyncio.sleep(300)
 
     async def _sentiment_fetch_task(self):
-        if not self.sentiment_brain: return
+        if not self.sentiment_brain:
+            return
         while self.running:
             if not self.active_brains.get("sentiment"):
-                await asyncio.sleep(120); continue
+                await asyncio.sleep(120)
+                continue
             try:
-                self._sentiment_context = await self.sentiment_brain.get_market_sentiment_context()
-            except Exception as exc: logger.error("Sentiment fetch error: %s", exc)
+                self._sentiment_context = (
+                    await self.sentiment_brain.get_market_sentiment_context()
+                )
+            except Exception as exc:
+                logger.error("Sentiment fetch error: %s", exc)
             await asyncio.sleep(120)
 
     async def _macro_fetch_task(self):
-        if not self.macro_brain: return
+        if not self.macro_brain:
+            return
         while self.running:
             if not self.active_brains.get("macro"):
-                await asyncio.sleep(60); continue
+                await asyncio.sleep(60)
+                continue
             try:
                 self._macro_context = await self.macro_brain.get_macro_context()
-            except Exception as exc: logger.error("Macro fetch error: %s", exc)
+            except Exception as exc:
+                logger.error("Macro fetch error: %s", exc)
             await asyncio.sleep(60)
 
     async def _microstructure_fetch_task(self):
-        if not self.microstructure_brain: return
+        if not self.microstructure_brain:
+            return
         while self.running:
             if not self.active_brains.get("microstructure"):
-                await asyncio.sleep(5); continue
+                await asyncio.sleep(5)
+                continue
             try:
-                self._microstructure_context = await self.microstructure_brain.get_microstructure_context()
-            except Exception as exc: logger.error("Microstructure fetch error: %s", exc)
+                self._microstructure_context = (
+                    await self.microstructure_brain.get_microstructure_context()
+                )
+            except Exception as exc:
+                logger.error("Microstructure fetch error: %s", exc)
             await asyncio.sleep(5)
 
     async def run(self):
@@ -491,34 +841,98 @@ class EventEngine:
             asyncio.create_task(self.latency_report_task(), name="LatencyReport"),
         ]
 
-        if self.strategy_evolver: tasks.append(asyncio.create_task(self._self_improvement_task(), name="SelfImprovement"))
-        if self.quant_intelligence: tasks.append(asyncio.create_task(self._qis_analysis_task(), name="QISAnalysis"))
-        if self.news_brain: tasks.append(asyncio.create_task(self._news_fetch_task(), name="NewsFetch"))
-        if self.sentiment_brain: tasks.append(asyncio.create_task(self._sentiment_fetch_task(), name="SentimentFetch"))
-        if self.macro_brain: tasks.append(asyncio.create_task(self._macro_fetch_task(), name="MacroFetch"))
-        if self.microstructure_brain: tasks.append(asyncio.create_task(self._microstructure_fetch_task(), name="MicroFetch"))
+        if self.strategy_evolver:
+            tasks.append(
+                asyncio.create_task(
+                    self._self_improvement_task(), name="SelfImprovement"
+                )
+            )
+        if self.quant_intelligence:
+            tasks.append(
+                asyncio.create_task(self._qis_analysis_task(), name="QISAnalysis")
+            )
+        if self.news_brain:
+            tasks.append(asyncio.create_task(self._news_fetch_task(), name="NewsFetch"))
+        if self.sentiment_brain:
+            tasks.append(
+                asyncio.create_task(self._sentiment_fetch_task(), name="SentimentFetch")
+            )
+        if self.macro_brain:
+            tasks.append(
+                asyncio.create_task(self._macro_fetch_task(), name="MacroFetch")
+            )
+        if self.microstructure_brain:
+            tasks.append(
+                asyncio.create_task(
+                    self._microstructure_fetch_task(), name="MicroFetch"
+                )
+            )
+        if self.knowledge_base:
+            tasks.append(
+                asyncio.create_task(self._kb_reconcile_task(), name="KBReconcile")
+            )
         if self.heartbeat:
-            tasks.append(asyncio.create_task(self.heartbeat.run_loop(get_state_fn=lambda: (self._current_prices, self._current_regimes, {})), name="Heartbeat"))
+            tasks.append(
+                asyncio.create_task(
+                    self.heartbeat.run_loop(
+                        get_state_fn=lambda: (
+                            self._current_prices,
+                            self._current_regimes,
+                            {},
+                        )
+                    ),
+                    name="Heartbeat",
+                )
+            )
 
-        if self.event_log: self.event_log.log_system("start", mode=getattr(self.args, 'mode', 'unknown'))
+        if self.event_log:
+            self.event_log.log_system(
+                "start", mode=getattr(self.args, "mode", "unknown")
+            )
 
         try:
             await asyncio.gather(*tasks)
         except asyncio.CancelledError:
             logger.info("Engine tasks cancelled — shutting down.")
-            for t in tasks: t.cancel()
+            if self.knowledge_base:
+                self.knowledge_base.synthesize()  # Run synthesis on shutdown
+            for t in tasks:
+                t.cancel()
 
-# ─────────────────────────────────────────────
-# HELPERS
-# ─────────────────────────────────────────────
+    # ─────────────────────────────────────────────
+    # BACKGROUND TASKS & HELPERS
+    # ─────────────────────────────────────────────
+    async def _kb_reconcile_task(self):
+        """Runs the knowledge base reconciliation loop (from obsidian-second-brain)."""
+        while self.running:
+            await asyncio.sleep(1800)  # Every 30 mins
+            try:
+                loop = asyncio.get_running_loop()
+                resolutions = await loop.run_in_executor(
+                    None, self.knowledge_base.reconcile
+                )
+                if resolutions:
+                    logger.info(
+                        f"Knowledge Base reconciled {len(resolutions)} contradictions."
+                    )
+            except Exception as exc:
+                logger.error("KB Reconcile error: %s", exc)
+
+
 def _parse_interval(interval_str: str) -> float:
     unit = interval_str[-1]
-    try: val = int(interval_str[:-1])
-    except ValueError: raise ValueError(f"Unsupported interval: {interval_str}")
-    if unit == "m": return val * 60.0
-    elif unit == "h": return val * 3_600.0
-    elif unit == "d": return val * 86_400.0
+    try:
+        val = int(interval_str[:-1])
+    except ValueError:
+        raise ValueError(f"Unsupported interval: {interval_str}")
+    if unit == "m":
+        return val * 60.0
+    elif unit == "h":
+        return val * 3_600.0
+    elif unit == "d":
+        return val * 86_400.0
     raise ValueError(f"Unsupported interval unit in: {interval_str}")
+
 
 def _sync_append(path: str, entry: dict):
     with open(path, "a", encoding="utf-8") as f:

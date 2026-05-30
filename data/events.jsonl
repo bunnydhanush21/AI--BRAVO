@@ -74,3 +74,116 @@
 >>>>>>> Stashed changes
 {"seq": 70, "ts": 1779613788.960621, "type": "system.start", "payload": {"mode": "mt5"}}
 {"seq": 71, "ts": 1779613789.244673, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 72, "ts": 1779635718.696565, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 73, "ts": 1779636263.753362, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 74, "ts": 1779636289.3113558, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 75, "ts": 1779636289.953644, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 76, "ts": 1779638089.9687638, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 77, "ts": 1779639889.979626, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 78, "ts": 1779641794.0985532, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 79, "ts": 1779643594.109814, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 80, "ts": 1779686524.4419699, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 81, "ts": 1779688324.4456651, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 82, "ts": 1779690124.451088, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 83, "ts": 1779691924.4636748, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 84, "ts": 1779693724.472237, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 85, "ts": 1779695524.49506, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 86, "ts": 1779697324.517848, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 87, "ts": 1779699124.53073, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 88, "ts": 1779700924.548108, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 89, "ts": 1779702724.571701, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 90, "ts": 1779704524.582356, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 91, "ts": 1779706324.57444, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 92, "ts": 1779708124.5682602, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 93, "ts": 1779709924.743996, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 94, "ts": 1779718514.37578, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 95, "ts": 1779720314.386403, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 96, "ts": 1779722114.391607, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 97, "ts": 1779724952.859759, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 98, "ts": 1779726814.453012, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 99, "ts": 1779728614.465506, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 100, "ts": 1779757339.140413, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 101, "ts": 1779782407.217061, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 102, "ts": 1779784686.18288, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 103, "ts": 1779786755.4427478, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 104, "ts": 1779789213.579067, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 105, "ts": 1779791521.290976, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 106, "ts": 1779797448.4476612, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 107, "ts": 1779799248.443532, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 108, "ts": 1779801048.463535, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 109, "ts": 1779801703.594246, "type": "system.start", "payload": {"mode": "perps"}}
+{"seq": 110, "ts": 1779801747.7104151, "type": "system.start", "payload": {"mode": "perps"}}
+{"seq": 111, "ts": 1779801748.408226, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 109, "ts": 1779802848.47305, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 110, "ts": 1779804648.500028, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 111, "ts": 1779806448.519945, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 112, "ts": 1779809668.28, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 113, "ts": 1779811681.788008, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 114, "ts": 1779813481.805683, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 115, "ts": 1779815281.822886, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 116, "ts": 1779864370.319689, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 117, "ts": 1779866170.337955, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 118, "ts": 1779867970.368408, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 119, "ts": 1779869770.397216, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 120, "ts": 1779871570.410272, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 121, "ts": 1779873370.4176471, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 122, "ts": 1779875170.419256, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 123, "ts": 1779876970.409406, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 124, "ts": 1779878770.424196, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 125, "ts": 1779880570.419625, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 126, "ts": 1779882370.436136, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 127, "ts": 1779888089.2799518, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 128, "ts": 1779892975.492428, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 129, "ts": 1779894775.501861, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 130, "ts": 1779896575.5128682, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 131, "ts": 1779897089.896816, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 132, "ts": 1779897287.888769, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 133, "ts": 1779897288.3469481, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 131, "ts": 1779898375.526037, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 134, "ts": 1779899088.357823, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 135, "ts": 1779899519.871923, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 136, "ts": 1779899520.798722, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 132, "ts": 1779900175.5365329, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 137, "ts": 1779901320.804694, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 133, "ts": 1779901975.5413802, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 134, "ts": 1779935444.460135, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 138, "ts": 1779948375.5053818, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 135, "ts": 1779949030.4980118, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 139, "ts": 1779954017.089407, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 136, "ts": 1779954672.080908, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 140, "ts": 1779957915.3636851, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 137, "ts": 1779958569.998825, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 141, "ts": 1779959715.367871, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 138, "ts": 1779960370.013649, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 142, "ts": 1779961515.381154, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 139, "ts": 1779962170.025512, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 143, "ts": 1779963315.399403, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 140, "ts": 1779963970.042079, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 141, "ts": 1779964115.472518, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 142, "ts": 1779964115.861196, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 141, "ts": 1779965770.0534139, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 143, "ts": 1779965915.8743, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 142, "ts": 1779967570.065514, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 144, "ts": 1779967715.884546, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 145, "ts": 1779968410.2797241, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 146, "ts": 1779968410.585174, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 143, "ts": 1779969370.063872, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 144, "ts": 1779969536.3234859, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 145, "ts": 1779969536.702294, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 146, "ts": 1779969835.173045, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 147, "ts": 1779969835.483189, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 144, "ts": 1779971170.064214, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 148, "ts": 1779971635.507234, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 149, "ts": 1779972041.4706821, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 150, "ts": 1779972041.82705, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 145, "ts": 1779972970.1031199, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 151, "ts": 1779973841.859906, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 146, "ts": 1779974770.123363, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 152, "ts": 1779977609.395711, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 147, "ts": 1779978536.3889658, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 148, "ts": 1779978537.7884429, "type": "system.start", "payload": {"mode": "mt5"}}
+{"seq": 149, "ts": 1779978538.9875882, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 148, "ts": 1779980336.4335501, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 150, "ts": 1779980339.026965, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 149, "ts": 1779982136.445776, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}
+{"seq": 151, "ts": 1779982139.035008, "type": "heartbeat.ok", "payload": {"status": "HEARTBEAT_OK", "reason": "All systems normal", "content": ""}}

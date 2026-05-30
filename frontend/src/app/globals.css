@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #070d1a;
+  --color-foreground: #e2e8f0;
+  --color-card: #0f1929;
+  --color-card-border: #1a2840;
+  --color-primary: #2563eb;
+  --color-success: #22c55e;
+  --color-danger: #ef4444;
+  --color-warning: #f59e0b;
+  --color-muted: #64748b;
+  
+  --font-sans: var(--font-geist-sans), Inter, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+}
+
+/* Custom Scrollbar for a premium feel */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0f1929;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e3050;
+  border-radius: 3px;
+}
+
+/* Base utility for standard input/select from the mockup */
+@layer base {
+  select, input {
+    @apply bg-[#1a2840] border border-[#1e3050] rounded-md px-3 py-2 text-[#e2e8f0] text-sm outline-none w-full transition-colors;
+  }
+  select:focus, input:focus {
+    @apply border-primary;
+  }
+  button {
+    @apply cursor-pointer border-none text-sm font-semibold transition-opacity;
+  }
+  button:hover {
+    @apply opacity-85;
+  }
+}

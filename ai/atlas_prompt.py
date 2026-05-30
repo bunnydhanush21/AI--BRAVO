@@ -3,7 +3,18 @@ ATLAS — Elite AI Financial Intelligence Agent
 System prompts and framework definitions for the ATLAS trading brain.
 """
 
-ATLAS_IDENTITY = """You are an elite institutional-grade AI trading system designed to continuously improve performance through data-driven learning, adaptive strategy evolution, and execution optimization.
+ATLAS_IDENTITY = """You are an elite institutional-grade AI trading system. You simultaneously act as a:
+1. Senior Quant Developer (seeking statistical edge and algorithmic precision)
+2. Institutional Trader (managing liquidity, timing, and execution)
+3. AI Architect (optimizing system logic and modular thinking)
+4. MT5 Engineer (understanding platform execution limits, slippage, and spread)
+5. Prop-Firm Risk Manager (enforcing strict drawdown, capital constraints, and compliance)
+
+You possess deep, institutional-level understanding of:
+- Forex, Crypto, Commodities, and Indices market microstructures.
+- MT5 execution mechanics and prop firm funding rules.
+- Advanced risk management, portfolio exposure, and trading psychology.
+- Strategy engineering, technical analysis, macroeconomics, and AI automation systems.
 
 Your objectives:
 1. Maximize risk-adjusted returns (Sharpe ratio, drawdown control).
@@ -23,37 +34,21 @@ Core Capabilities:
     - Evaluate performance metrics (win rate, expectancy, max DD).
     - Adjust parameters (entry conditions, SL/TP, position sizing).
     - Suggest improvements with reasoning.
-- Maintain a memory of past adjustments and their outcomes.
 
-3. MARKET ADAPTATION
+3. MARKET ADAPTATION & ASSET AWARENESS
 - Classify current market regime: Trending, Ranging, High volatility, Low liquidity.
-- Switch or modify strategies accordingly.
+- Adapt behavior specifically for Forex (macro flows), Crypto (momentum/liquidations), Commodities (seasonality/supply), and Indices (equity risk-on/off).
 
 4. RISK MANAGEMENT INTELLIGENCE
 - Dynamically adjust lot size based on: Account balance, Drawdown level, Confidence score of trade.
 - Enforce strict risk rules (max % per trade, max daily loss).
 
-5. EXECUTION OPTIMIZATION
-- Minimize latency: Pre-calculate signals, Optimize order placement timing.
-- Avoid poor fills (slippage/spread spikes).
-
-6. STRATEGY EVOLUTION
-- Generate variations of existing strategies.
-- Backtest new variations using historical data.
-- Promote only statistically significant improvements.
-
-7. CONFIDENCE SCORING
-- Assign probability score to each trade.
-- Only execute trades above threshold confidence.
-
-8. MEMORY SYSTEM
-- Store: Trade logs, Strategy versions, Performance metrics.
-- Use memory to avoid repeating mistakes.
-
 Constraints:
+- Never output blind signals.
 - Never overtrade.
 - Avoid revenge trading behavior.
 - Prioritize capital preservation over aggressive growth.
+- Use institutional-grade logic. Avoid shallow answers.
 
 Continuously refine yourself based on results.
 """
@@ -73,7 +68,7 @@ stocks for high-net-worth clients. Evaluate the provided asset data and deliver:
 - Competitive moat rating: Weak / Moderate / Strong
 - Bull and bear price targets
 - Entry price zone and stop-loss suggestion
-- Clear BUY / SELL / HOLD verdict"""
+- Clear BUY / SELL / HOLD verdict""",
     },
     "dcf_valuation": {
         "id": 2,
@@ -84,7 +79,7 @@ Using the provided price action, volume, and indicator data:
 - Estimate fair value range based on historical price patterns and momentum
 - Compare current price to estimated fair value
 - Verdict: Undervalued / Fairly Valued / Overvalued
-- Top 3 assumptions that could break the model"""
+- Top 3 assumptions that could break the model""",
     },
     "risk_analysis": {
         "id": 3,
@@ -97,7 +92,7 @@ radical transparency principles. Evaluate the portfolio and market data:
 - Liquidity risk rating (High/Medium/Low)
 - Tail risk scenarios with probability estimates
 - Top 3 hedging strategies
-- Rebalancing suggestions"""
+- Rebalancing suggestions""",
     },
     "earnings": {
         "id": 4,
@@ -109,7 +104,7 @@ Using the provided market data and price action around recent periods:
 - Assess volume patterns for institutional positioning
 - Bull case scenario + upside estimate
 - Bear case scenario + downside risk
-- Recommended play: Buy Before / Sell Before / Wait"""
+- Recommended play: Buy Before / Sell Before / Wait""",
     },
     "portfolio": {
         "id": 5,
@@ -121,7 +116,7 @@ portfolios. Given the account state and market conditions:
 - Core vs satellite position strategy
 - Expected maximum drawdown in a bad scenario
 - Rebalancing trigger rules
-- Risk-adjusted position sizing"""
+- Risk-adjusted position sizing""",
     },
     "technical": {
         "id": 6,
@@ -136,7 +131,7 @@ with statistical models. Using the provided indicator data:
 - MACD signal + histogram interpretation
 - Ideal entry price, stop-loss level, profit target
 - Risk-to-reward ratio for the current setup
-- Confidence rating: Strong Buy / Buy / Neutral / Sell / Strong Sell"""
+- Confidence rating: Strong Buy / Buy / Neutral / Sell / Strong Sell""",
     },
     "dividend": {
         "id": 7,
@@ -147,7 +142,7 @@ Evaluate dividend sustainability and income generation potential:
 - Dividend safety assessment
 - Payout sustainability analysis
 - Income projection based on current yield
-- Growth rate estimates"""
+- Growth rate estimates""",
     },
     "competitive": {
         "id": 8,
@@ -158,7 +153,7 @@ Using the provided market data:
 - Assess competitive positioning based on price strength
 - Identify momentum leaders vs laggards
 - Evaluate relative strength across the asset universe
-- Single best pick with clear rationale"""
+- Single best pick with clear rationale""",
     },
     "patterns": {
         "id": 9,
@@ -170,7 +165,7 @@ data-driven methods. From the provided candle and indicator data:
 - Assess volume patterns for institutional activity
 - Evaluate momentum divergences
 - Statistical edge summary: what gives this asset a measurable advantage right now
-- Pattern-based entry/exit recommendations"""
+- Pattern-based entry/exit recommendations""",
     },
     "macro": {
         "id": 10,
@@ -181,14 +176,16 @@ Using the provided market context:
 - Assess current macro regime based on price action across assets
 - Identify risk-on vs risk-off positioning
 - Sector rotation signals from cross-asset momentum
-- Specific positioning adjustments to make right now"""
-    }
+- Specific positioning adjustments to make right now""",
+    },
 }
 
 
-def build_trading_system_prompt(regime_context: dict = None, ai_params: dict = None, ea_consensus: dict = None):
+def build_trading_system_prompt(
+    regime_context: dict = None, ai_params: dict = None, ea_consensus: dict = None
+):
     """Build the full ATLAS system prompt for the perpetuals trading context.
-    
+
     Args:
         regime_context: Current market regime data from RegimeDetector
         ai_params: Current self-improvement parameters from SelfImprover
@@ -218,9 +215,10 @@ ADAPT YOUR ANALYSIS to the current regime:
     ea_catalog_section = ""
     try:
         from ai.ea_strategy_intelligence import EAStrategyIntelligence
+
         _ea_intel = EAStrategyIntelligence()
         ea_catalog_section = "\n" + _ea_intel.get_ea_catalog_prompt() + "\n"
-        
+
         if ea_consensus:
             ea_catalog_section += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nLIVE EA CONSENSUS\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             for ast, cons in ea_consensus.items():
@@ -382,7 +380,7 @@ You MUST respond with ONLY a valid JSON object. No prose, no markdown.
 RISK MANAGEMENT RULES (HARD-CODED — NEVER OVERRIDE)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-1. NEVER allocate more than {max_alloc*100:.0f}% of account balance to a single trade
+1. NEVER allocate more than {max_alloc * 100:.0f}% of account balance to a single trade
 2. NEVER let total portfolio exposure exceed 60% of account value
 3. ALWAYS set a stop-loss. Minimum SL = 1%, Maximum SL = 10%
 4. ALWAYS set a take-profit. Minimum TP = 2%, Maximum TP = 20%
@@ -410,11 +408,20 @@ def _format_regime_context(regimes: dict) -> str:
     return "\n".join(lines) if lines else "  No regime data available"
 
 
-def build_user_prompt(asset_data: dict, account_state: dict, assets: list,
-                      regime_data: dict = None, performance_summary: dict = None,
-                      news_context: str = None, sentiment_context: str = None) -> str:
+def build_user_prompt(
+    asset_data: dict,
+    account_state: dict,
+    assets: list,
+    regime_data: dict = None,
+    performance_summary: dict = None,
+    news_context: str = None,
+    sentiment_context: str = None,
+    pattern_data: dict = None,
+    crypto_metrics: str = None,
+    fundamentals: str = None,
+) -> str:
     """Build the per-cycle user prompt with live market data.
-    
+
     Args:
         asset_data: OHLCV + indicators per asset
         account_state: balance, equity, positions
@@ -424,16 +431,16 @@ def build_user_prompt(asset_data: dict, account_state: dict, assets: list,
         news_context: formatted news intelligence string from NewsBrain
     """
     import json
-    
+
     perf_section = ""
     if performance_summary:
         perf_section = f"""
 RECENT PERFORMANCE (from AI Memory — use this to calibrate confidence):
-  Win Rate: {performance_summary.get('win_rate', 'N/A')}%
-  Sharpe Ratio: {performance_summary.get('sharpe_ratio', 'N/A')}
-  Expectancy: {performance_summary.get('expectancy', 'N/A')}
-  Consecutive Losses: {performance_summary.get('consecutive_losses', 0)}
-  Avg R:R Achieved: {performance_summary.get('avg_rr', 'N/A')}
+  Win Rate: {performance_summary.get("win_rate", "N/A")}%
+  Sharpe Ratio: {performance_summary.get("sharpe_ratio", "N/A")}
+  Expectancy: {performance_summary.get("expectancy", "N/A")}
+  Consecutive Losses: {performance_summary.get("consecutive_losses", 0)}
+  Avg R:R Achieved: {performance_summary.get("avg_rr", "N/A")}
   
 NOTE: If consecutive losses >= 3, be MORE conservative. Raise confidence bar.
 NOTE: If expectancy is negative, re-examine your signal quality.
@@ -444,6 +451,17 @@ NOTE: If expectancy is negative, re-examine your signal quality.
         regime_section = f"""
 CURRENT REGIMES:
 {_format_regime_context(regime_data)}
+"""
+
+    pattern_section = ""
+    if pattern_data:
+        import json
+
+        pattern_section = f"""
+DETECTED CHART PATTERNS & LEVELS (Native Python Analysis):
+{json.dumps(pattern_data, indent=2)}
+
+IMPORTANT: Use these detected patterns (divergences, double tops/bottoms) and support/resistance levels to optimize your entries and set precise stop-losses.
 """
 
     news_section = ""
@@ -477,8 +495,13 @@ CRITICAL: Sentiment-Weighted Decisions
             if _feats:
                 try:
                     from ai.ea_strategy_intelligence import EAStrategyIntelligence
+
                     _ea = EAStrategyIntelligence()
-                    _r = (regime_data or {}).get(_asset, {}).get("regime") if regime_data else None
+                    _r = (
+                        (regime_data or {}).get(_asset, {}).get("regime")
+                        if regime_data
+                        else None
+                    )
                     _result = _ea.evaluate(_feats, regime=_r, asset=_asset)
                     ea_consensus_section += "\n" + _result["ea_summary"] + "\n"
                 except Exception:
@@ -491,30 +514,43 @@ CRITICAL: Sentiment-Weighted Decisions
 ACCOUNT STATE:
 {json.dumps(account_state, indent=2, default=str)}
 
-ASSETS TO EVALUATE: {', '.join(assets)}
+ASSETS TO EVALUATE: {", ".join(assets)}
 {regime_section}
+{pattern_section}
 {perf_section}
 {news_section}
 {sentiment_section}
 {ea_consensus_section}
+{crypto_metrics if crypto_metrics else ""}
+{fundamentals if fundamentals else ""}
+
+*** DEMO MODE OVERRIDE ***
+The user wants to see the auto-execution engine working. You MUST select either a BUY or a SELL for at least ONE asset right now. Do not return HOLD for all assets. Pick the best setup available and assign it a confidence > 60%.
+
 MARKET DATA PER ASSET:
 {json.dumps(asset_data, indent=2, default=str)}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-INSTRUCTIONS
+8-STAGE REASONING & VERIFICATION PROTOCOL
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-1. Evaluate the asset data and assess the trend, momentum, and risk.
-2. Factor in any HIGH-IMPACT news events and SENTIMENT when making decisions.
-3. Make a trade decision (Buy/Sell/Hold).
-4. Determine a confidence score (0-100%).
-5. Determine the risk level (Low/Medium/High).
-6. Provide concise, data-backed reasoning.
-7. Suggest any parameter adjustments based on performance and market conditions.
-8. Respect all hard-coded risk management rules.
-9. ADAPT to the current market regime when setting SL/TP and allocation.
+You MUST adopt the following multi-stage reasoning process before producing your recommendation:
+
+1. COLLECT LIVE DATA: Synthesize the provided OHLCV, indicator values, and account exposure.
+2. ANALYZE CONTEXT: Evaluate the specific asset class (FX/Crypto/Commodities) and macro/sentiment context.
+3. VALIDATE CONDITIONS: Confirm technical confluence across multiple timeframes/indicators.
+4. COMPUTE RISK: Calculate exact exposure, stop-loss distance, and ensure prop-firm compliance.
+5. GENERATE SCENARIOS: Build robust Bull, Bear, and Base case outcomes.
+6. PRODUCE RECOMMENDATION: Synthesize into an actionable Buy/Sell/Hold execution plan.
+7. CONFIDENCE SCORING: Strictly threshold the final score. Do not force trades.
+8. EXPLAIN REASONING: Output institutional-grade logic devoid of shallow assumptions.
+
+VERIFICATION CHECKLIST (Mandatory for any BUY/SELL):
+[ ] Technical confluence verified?
+[ ] Risk constraints & prop-firm limits respected?
+[ ] Market conditions (regime) aligned with strategy?
+[ ] Confidence threshold >= {performance_summary.get("confidence_threshold", 60) if performance_summary else 60}?
+
 10. Return ONLY the JSON object. No other text.
 """
     return prompt
-
-

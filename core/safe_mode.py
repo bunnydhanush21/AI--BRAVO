@@ -26,7 +26,7 @@ from enum import Enum
 
 log = logging.getLogger("SafeMode")
 
-SAFE_LOG_PATH = Path("safe_mode_log.jsonl")
+SAFE_LOG_PATH = Path("data/logs/safe_mode_log.jsonl")
 
 
 class SafeModeReason(str, Enum):

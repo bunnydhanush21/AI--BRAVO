@@ -1,8 +1,96 @@
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Python
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 __pycache__/
-*.sqlite
-*.db
-*.log
+*.py[cod]
+*.pyo
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Virtual Environments
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 venv/
 .venv/
-.DS_Store
+env/
 
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Secrets & Environment
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+.env
+*.session
+*.pem
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Data & Databases
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/db/
+data/logs/
+data/sessions/
+data/scratch/
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Logs & Runtime Artifacts
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+*.log
+*.jsonl
+*.xlsx
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# OS Files
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+.DS_Store
+Thumbs.db
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# IDE & Editor
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Node / Frontend
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+node_modules/
+.next/
+.turbo/
+frontend/.next/
+frontend/node_modules/
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# ML & Model Artifacts
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+*.pkl
+*.h5
+*.onnx
+*.pt
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Testing & Coverage
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Generated Docs
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Project_Documentation.pdf
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# Claude / AI Assistant Metadata
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+.claude/
+bravo_core/target/
