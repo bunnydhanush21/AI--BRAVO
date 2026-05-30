@@ -14,6 +14,17 @@ export const useTradingStore = create((set, get) => ({
   winrate: 0,
   agentRunning: false,
   cycle: 0,
+  
+  // Omni-Intelligence State
+  omniIntelligence: {
+    news: [],
+    quant: {},
+    ea_consensus: {},
+    sentiment: {},
+    macro: {},
+    microstructure: {},
+    telegram: {}
+  },
 
   // Risk & Protection State
   dailyDD: 0,
@@ -104,7 +115,7 @@ export const useTradingStore = create((set, get) => ({
 
   closeAll: async () => {
     try {
-      await fetch('/api/order', { 
+      await fetch('/api/control', { 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'CLOSE_ALL' })

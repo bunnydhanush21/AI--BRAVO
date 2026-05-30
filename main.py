@@ -1,6 +1,7 @@
 """
-main.py — AI Bravo Entry Point
+main.py — AI Bravo Entry Point (Clean Architecture)
 Boots the high-performance EventEngine and Dashboard server.
+Strictly connected to cTrader.
 """
 
 import sys
@@ -8,12 +9,13 @@ import argparse
 import asyncio
 import logging
 import os
+import threading
 from dotenv import load_dotenv
 
 load_dotenv()
 
 from config_loader import CONFIG
-from trading.exchange_api import BravoExchange
+from infrastructure.ctrader.client import BravoCTrader
 from ai.atlas_agent import ATLASStrategy
 from ai.models import RandomForestStrategy, LLMStrategy, EnsembleStrategy
 
@@ -38,210 +40,181 @@ BANNER = r"""
 ║    ╚═╝  ╚═╝╚═╝    ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝   ╚═════╝║
 ║                                                           ║
 ║   Powered by ATLAS Financial Intelligence Engine          ║
-║   High-Performance Event-Driven | MT5 + Perps             ║
+║   High-Performance Event-Driven | cTrader Integration     ║
 ║                                                           ║
 ╚═══════════════════════════════════════════════════════════╝
 """
-
 
 def main():
     print(BANNER)
 
     parser = argparse.ArgumentParser(description="AI Bravo — ATLAS-Powered Trading Agent")
-    parser.add_argument("--mode",     type=str, default=None)
     parser.add_argument("--assets",   type=str, nargs="+", required=False)
     parser.add_argument("--interval", type=str, required=False)
     parser.add_argument("--provider", type=str, default=None)
     parser.add_argument("--model",    type=str, default=None)
-    parser.add_argument("--firm",     type=str, default=None)
     parser.add_argument("--mcp",      action="store_true", help="Start the MCP Server")
     args = parser.parse_args()
 
-    mode = args.mode or CONFIG.get("mode", "perps")
-
     if not args.assets:
-        assets_env = CONFIG.get("assets", "BTC")
+        assets_env = CONFIG.get("assets", "EURUSD")
         args.assets = [a.strip() for a in assets_env.replace(",", " ").split() if a.strip()]
     if not args.interval:
-        args.interval = CONFIG.get("interval", "1h")
+        args.interval = CONFIG.get("interval", "5m")
 
-    provider = args.provider or os.getenv("LLM_PROVIDER", "openai")
+    provider = args.provider or os.getenv("LLM_PROVIDER", "anthropic")
     model    = args.model    or os.getenv("LLM_MODEL")
 
+    # ── Infrastructure: cTrader ──
+    exchange = BravoCTrader()
+    account_info = exchange.connect()
+    
+    logging.info("━━━ cTrader ACCOUNT VERIFIED ━━━")
+    for k, v in account_info.items():
+        logging.info(f"  {k}: {v}")
+
+    # Risk Manager (Standard risk for now, will be upgraded in Phase 4)
     risk_mgr = None
-    exchange  = None
 
-    # ── MT5 Mode ──
-    if mode == "mt5":
-        from trading.mt5_api import BravoMT5
-        from risk.prop_firm_rules import PropFirmRiskManager
-        import trading.mt5_instance as mt5_singleton
-        import trading.risk_instance as risk_singleton
-
-        exchange = BravoMT5()
-        mt5_singleton.exchange = exchange
-        account_info = exchange.connect()
-
-        logging.info("━━━ MT5 ACCOUNT VERIFIED ━━━")
-        for k, v in account_info.items():
-            if k != "account_number":
-                logging.info(f"  {k}: {v}")
-
-        firm_override = args.firm or CONFIG.get("mt5_prop_firm", "fundingpips")
-        risk_mgr = PropFirmRiskManager(exchange, firm_override=firm_override)
-        risk_singleton.risk_mgr = risk_mgr
-        logging.info(f"Prop firm rules loaded: {risk_mgr.firm_name}")
-
-        # Remove dashboard thread startup from here - will be handled in async boot
-        # Start MCP Server in a background thread
-        if getattr(args, "mcp", False):
-            logging.info("Starting MCP Server on port 8080...")
-            from mcp_server import run_mcp_server
-            threading.Thread(target=run_mcp_server, args=(exchange, "0.0.0.0", 8080), daemon=True).start()
-
-
-    else:
-        exchange = BravoExchange()
-        logging.info("AI Bravo perps exchange initialized.")
+    if getattr(args, "mcp", False):
+        logging.info("Starting MCP Server on port 8080...")
+        from mcp_server import run_mcp_server
+        threading.Thread(target=run_mcp_server, args=(exchange, "0.0.0.0", 8080), daemon=True).start()
 
     # ── AI Models ──
     atlas = ATLASStrategy(provider=provider, model=model)
-
     ml_model        = RandomForestStrategy(model_path="ai/rf_model.pkl")
     indicator_model = LLMStrategy(provider="mock")
     ensemble        = EnsembleStrategy(models=[ml_model, indicator_model], mode="majority")
+    
     logging.info("Ensemble fallback initialized (RF + Indicators).")
 
-    # ── AI Intelligence Subsystems ──
-    from ai.memory import TradingMemory
-    from ai.trade_analyzer import TradeAnalyzer
-    from ai.regime_detector import RegimeDetector
-    from ai.confidence_scorer import ConfidenceScorer
-    from ai.execution_optimizer import ExecutionOptimizer
-    from ai.self_improver import SelfImprover
-    from ai.strategy_evolver import StrategyEvolver
-    from ai.quant_intelligence import QuantIntelligenceSystem
-    from ai.news_brain import NewsBrain
-    from core.event_log import EventLog
-    from core.heartbeat import Heartbeat, HeartbeatConfig
-    from core.safe_mode import SafeModeController
-    from ai.ea_strategy_intelligence import EAStrategyIntelligence
-    from ai.sentiment_brain import SentimentBrain
-    from ai.macro_brain import MacroBrain
-    from ai.microstructure_brain import MicrostructureBrain
-    from trading.position_manager import PositionManager
+    # ── AI Intelligence Subsystems (Upgraded Phase 3/4 Pipeline) ──
+    from ai_layer.market_analyst import ContextualMarketAnalyst
+    from use_cases.signal_scorer import SignalScorer
+    from ai_layer.strategy_engine import StrategyEngine
+    from use_cases.risk_manager import RiskManager
+    from use_cases.execution_engine import ExecutionEngine
     
-    # New AI Components
-    from ai.position_sizer import PositionSizer
-    from ai.timeframe_analyzer import TimeframeAnalyzer
-    from core.equity_monitor import EquityMonitor
-    from ai.model_monitor import ModelMonitor
-
-    memory            = TradingMemory()
-    analyzer          = TradeAnalyzer(memory)
-    regime_detector   = RegimeDetector(memory)
-    confidence_scorer = ConfidenceScorer(memory, analyzer)
-    exec_optimizer    = ExecutionOptimizer(memory)
-    self_improver     = SelfImprover(memory, analyzer, confidence_scorer, regime_detector)
-    strategy_evolver  = StrategyEvolver(memory, analyzer)
-    quant_intel       = QuantIntelligenceSystem(
-        memory, analyzer, regime_detector, confidence_scorer, self_improver
+    # Core Pipeline
+    from infrastructure.database.signal_repo import SignalRepository
+    from ai_layer.learning_engine import ContinuousLearningEngine
+    
+    db_repo = SignalRepository()
+    learning_engine = ContinuousLearningEngine(db_repo)
+    
+    risk_mgr = RiskManager(exchange, learning_engine=learning_engine, max_daily_dd_pct=4.0, max_total_dd_pct=8.0)
+    execution_engine = ExecutionEngine(exchange, risk_mgr)
+    
+    market_analyst = ContextualMarketAnalyst(exchange, global_aggregator=None) # Will link below
+    signal_scorer = SignalScorer(market_analyst, learning_engine=learning_engine)
+    
+    strategy_engine = StrategyEngine(execution_engine)
+    strategy_engine.register_strategy("Telegram_Signal_Follower")
+    
+    # ── Intelligence & Sentiment ──
+    from ai_layer.sentiment_brain import SentimentBrain
+    from ai_layer.autonomous_scanner import AutonomousScanner
+    from ai_layer.global_aggregator import GlobalContextAggregator
+    
+    # Safely load legacy brains
+    news_brain = None
+    quant_intel = None
+    strategy_evolver = None
+    ea_intel = None
+    macro_brain = None
+    microstructure = None
+    
+    try:
+        from ai.news_brain import NewsBrain
+        news_brain = NewsBrain()
+    except Exception as e: logging.error(f"Failed to load NewsBrain: {e}")
+    
+    try:
+        from ai.quant_intelligence import QuantIntelligenceSystem
+        quant_intel = QuantIntelligenceSystem(memory=None, analyzer=None)
+    except Exception as e: logging.error(f"Failed to load QuantIntelligence: {e}")
+    
+    try:
+        from ai.strategy_evolver import StrategyEvolver
+        strategy_evolver = StrategyEvolver(memory=None, analyzer=None)
+    except Exception as e: logging.error(f"Failed to load StrategyEvolver: {e}")
+    
+    try:
+        from ai.ea_strategy_intelligence import EAStrategyIntelligence
+        ea_intel = EAStrategyIntelligence()
+    except Exception as e: logging.error(f"Failed to load EA Intel: {e}")
+    
+    try:
+        from ai.macro_brain import MacroBrain
+        macro_brain = MacroBrain()
+    except Exception as e: logging.error(f"Failed to load MacroBrain: {e}")
+    
+    try:
+        from ai.microstructure_brain import MicrostructureBrain
+        microstructure = MicrostructureBrain()
+    except Exception as e: logging.error(f"Failed to load MicrostructureBrain: {e}")
+    
+    sentiment_brain = SentimentBrain(db_repo=db_repo)
+    
+    # ── Omni-Intelligence Aggregator ──
+    global_aggregator = GlobalContextAggregator(
+        news_brain=news_brain,
+        quant_intel=quant_intel,
+        strategy_evolver=strategy_evolver,
+        ea_intel=ea_intel,
+        sentiment_brain=sentiment_brain,
+        macro_brain=macro_brain,
+        microstructure=microstructure,
+        telegram_brain=sentiment_brain # Telegram consensus is handled by sentiment brain
     )
-    news_brain        = NewsBrain()
-    ea_intelligence   = EAStrategyIntelligence()
-    sentiment_brain   = SentimentBrain()
-    macro_brain       = MacroBrain()
-    microstructure_brain = MicrostructureBrain()
-    safe_mode         = SafeModeController()
-    position_manager  = PositionManager(exchange)
+    market_analyst.global_aggregator = global_aggregator
     
-    position_sizer    = PositionSizer(analyzer)
-    timeframe_analyzer = TimeframeAnalyzer()
-    equity_monitor    = EquityMonitor(memory)
-    model_monitor     = ModelMonitor(memory)
-
-    # Re-init risk_mgr with news_brain now available (FundingPips needs it)
-    if mode == "mt5" and risk_mgr is not None:
-        try:
-            firm_override = args.firm or CONFIG.get("mt5_prop_firm", "fundingpips")
-            from risk.prop_firm_rules import PropFirmRiskManager as _PFR
-            risk_mgr = _PFR(exchange, firm_override=firm_override, news_brain=news_brain)
-            import trading.risk_instance as risk_singleton
-            risk_singleton.risk_mgr = risk_mgr
-        except Exception as exc:
-            logging.warning("Risk mgr news_brain re-init failed: %s", exc)
-    event_log         = EventLog()
-    
-    heartbeat_sys     = Heartbeat(
-        config=HeartbeatConfig(enabled=True, interval_minutes=30),
-        memory=memory, analyzer=analyzer, news_brain=news_brain,
-        event_log=event_log,
+    autonomous_scanner = AutonomousScanner(
+        exchange=exchange,
+        analyst=market_analyst,
+        strategy_engine=strategy_engine,
+        interval_minutes=15 # Scan every 15m
     )
-
+    
+    # ── Infrastructure: Telegram (Knowledge Feed) ──
+    from infrastructure.telegram.listener import TelegramSignalListener
+    telegram_listener = TelegramSignalListener(sentiment_brain=sentiment_brain)
+    
     logging.info("━━━ AI Intelligence Pipeline Initialized ━━━")
-    logging.info("  Memory:     SQLite persistent trade logs")
-    logging.info("  Analyzer:   Win rate, Sharpe, degradation detection")
-    logging.info("  Regime:     ADX/ATR/Volume regime classification")
-    logging.info("  Confidence: Probabilistic EV scoring engine")
-    logging.info("  Execution:  Spread/slippage optimizer")
-    logging.info("  Improver:   Self-adjusting parameters")
-    logging.info("  Evolver:    Strategy variation + selection")
-    logging.info("  QIS:        Quantitative Intelligence System (Monte Carlo + validation)")
-    logging.info("  NewsBrain:  Real-time financial news intelligence (7+ sources)")
-    logging.info("  EventLog:   Append-only JSONL audit trail + ring buffer")
-    logging.info("  Heartbeat:  Periodic AI self-check (every 30m)")
-    logging.info("  EAIntel:    Multi-EA consensus engine (%d strategy decoders)",
-                 len(ea_intelligence._signal_fns))
-    logging.info("  SafeMode:   Emergency kill switch + safe mode controller")
-    logging.info("  PosMgr:     BE automation + partial TP + ATR trailing")
+    logging.info("  Engine:     cTrader Open API Pipeline + ATLAS Learning Engine")
 
     # ── Boot Event Engine ──
     from core.engine import EventEngine
+    # The EventEngine runs the background loops for market state updates
     engine = EventEngine(
-        exchange, atlas, ensemble, risk_mgr, args,
-        memory=memory,
-        analyzer=analyzer,
-        regime_detector=regime_detector,
-        confidence_scorer=confidence_scorer,
-        exec_optimizer=exec_optimizer,
-        self_improver=self_improver,
-        strategy_evolver=strategy_evolver,
-        quant_intelligence=quant_intel,
-        news_brain=news_brain,
-        event_log=event_log,
-        heartbeat=heartbeat_sys,
-        ea_intelligence=ea_intelligence,
-        safe_mode=safe_mode,
-        position_manager=position_manager,
-        sentiment_brain=sentiment_brain,
-        macro_brain=macro_brain,
-        microstructure_brain=microstructure_brain,
-        position_sizer=position_sizer,
-        timeframe_analyzer=timeframe_analyzer,
-        equity_monitor=equity_monitor,
-        model_monitor=model_monitor
+        exchange, atlas, ensemble, risk_mgr, args
     )
 
-    # Expose engine to dashboard for Start/Stop control
-    if mode == "mt5":
-        import trading.mt5_instance as mt5_singleton
-        mt5_singleton.engine = engine  # Dashboard reads this
+    telegram_listener.engine = engine
 
     async def boot():
         tasks = [asyncio.create_task(engine.run(), name="Engine")]
         
-        # Start MCP Server in a background thread so it doesn't block the async loop
+        # Start MCP Server in a background thread
         from mcp_server import run_mcp_server
         loop = asyncio.get_running_loop()
         tasks.append(loop.run_in_executor(None, run_mcp_server, exchange, "0.0.0.0", 8080))
         
-        if mode == "mt5":
-            from dashboard.fastapi_server import create_app
-            import uvicorn
-            app = create_app(engine, exchange, risk_mgr)
-            config = uvicorn.Config(app, host="0.0.0.0", port=5000, log_level="warning")
-            server = uvicorn.Server(config)
-            tasks.append(asyncio.create_task(server.serve(), name="Dashboard"))
+        # Start Dashboard Server
+        from dashboard.fastapi_server import create_app
+        import uvicorn
+        app = create_app(engine, exchange, risk_mgr, global_aggregator)
+        config = uvicorn.Config(app, host="0.0.0.0", port=5000, log_level="warning")
+        server = uvicorn.Server(config)
+        tasks.append(asyncio.create_task(server.serve(), name="Dashboard"))
+        
+        # Start Telegram Listener (Gathering Intelligence)
+        tasks.append(asyncio.create_task(telegram_listener.start(), name="Telegram"))
+        
+        # Start Autonomous Market Scanner (Trading)
+        tasks.append(asyncio.create_task(autonomous_scanner.start(), name="AutonomousScanner"))
+        
         await asyncio.gather(*tasks)
 
     try:
@@ -249,10 +222,7 @@ def main():
     except KeyboardInterrupt:
         logging.info("AI Bravo shut down by user.")
     finally:
-        event_log.close()
-        memory.close()
-        if mode == "mt5":
-            exchange.disconnect()
+        exchange.disconnect()
         logging.info("AI Bravo exited cleanly.")
 
 if __name__ == "__main__":

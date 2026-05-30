@@ -2,7 +2,7 @@ import os
 import logging
 import asyncio
 from typing import Optional
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,7 +13,7 @@ log = logging.getLogger("BravoDashboard")
 # ── Activity log ──────────────────────────────────────────────────────────────
 activity_log: deque = deque(maxlen=100)
 
-def create_app(engine, exchange, risk_mgr=None):
+def create_app(engine, exchange, risk_mgr=None, global_aggregator=None):
     app = FastAPI(title="AI Bravo Dashboard")
 
     app.add_middleware(
@@ -68,25 +68,24 @@ def create_app(engine, exchange, risk_mgr=None):
         cycle = getattr(engine, "cycle_count", 0) if engine else 0
         agent_running = bool(engine.running) if engine else False
 
+        market_prices = {}
+        if engine and hasattr(engine, "_current_prices"):
+            market_prices = engine._current_prices
+
         ai_intelligence = {}
-        if engine:
+        if global_aggregator:
             try:
-                if hasattr(engine, 'self_improver') and engine.self_improver:
-                    ai_intelligence["params"] = engine.self_improver.get_params()
-                if hasattr(engine, '_current_regimes'):
-                    ai_intelligence["regimes"] = {
-                        k: {"regime": v.get("regime"), "confidence": v.get("confidence")}
-                        for k, v in engine._current_regimes.items()
-                    }
-                if hasattr(engine, 'analyzer') and engine.analyzer:
-                    ai_intelligence["metrics"] = engine.analyzer.compute_session_metrics()
-                if hasattr(engine, 'latest_decisions'):
-                    ai_intelligence["latest_decisions"] = engine.latest_decisions
-                if hasattr(engine, 'equity_monitor') and engine.equity_monitor:
-                    eq = engine.equity_monitor.evaluate({"session_pnl_pct": 0})
-                    ai_intelligence["equity_status"] = "HALTED" if eq.get("halt_trading") else ("RECOVERING" if eq.get("size_multiplier") < 1.0 else "OK")
-                if hasattr(engine, 'model_monitor') and engine.model_monitor:
-                    ai_intelligence["model_drift"] = "DETECTED" if getattr(engine.atlas, "_ai_params", {}).get("confidence_threshold", 0) >= 75 else "OK"
+                ai_intelligence["omni"] = global_aggregator.get_structured_snapshot()
+            except Exception as e:
+                log.debug("omni_intelligence error: %s", e)
+                
+        if engine and hasattr(engine, 'latest_decisions'):
+            ai_intelligence["latest_decisions"] = engine.latest_decisions
+
+        market_prices = {}
+        if engine and hasattr(engine, '_current_prices'):
+            try:
+                market_prices = dict(engine._current_prices)
             except Exception:
                 pass
 
@@ -100,19 +99,38 @@ def create_app(engine, exchange, risk_mgr=None):
             "agent_running":    agent_running,
             "activity":         list(activity_log),
             "ai_intelligence":  ai_intelligence,
+            "market_prices":    market_prices,
+            "telegram_signals": telegram_signals,
         }
 
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
         await websocket.accept()
         active_connections.append(websocket)
+        
+        async def auto_push():
+            try:
+                while True:
+                    await asyncio.sleep(2)
+                    if websocket in active_connections:
+                        try:
+                            await websocket.send_json({"type": "state_update", "data": _build_state()})
+                        except Exception:
+                            pass
+                    else:
+                        break
+            except asyncio.CancelledError:
+                pass
+
+        task = asyncio.create_task(auto_push())
+        
         try:
             while True:
-                # We can receive commands from websocket if needed, but for now just block
-                # The streaming is done via engine pushing to connections
                 data = await websocket.receive_text()
         except WebSocketDisconnect:
-            active_connections.remove(websocket)
+            if websocket in active_connections:
+                active_connections.remove(websocket)
+            task.cancel()
 
     async def broadcast_state():
         if not active_connections:
@@ -135,6 +153,40 @@ def create_app(engine, exchange, risk_mgr=None):
     @app.get("/api/health")
     async def api_health():
         return {"status": "ok", "agent_running": engine.running if engine else False}
+
+    @app.get("/api/candles/{symbol}")
+    async def api_candles(symbol: str, interval: str = Query("M5")):
+        """Fetch candle data from the exchange. Maps frontend timeframes to backend format."""
+        if not exchange:
+            return JSONResponse(status_code=503, content={"status": "error", "message": "Exchange not connected"})
+
+        tf_map = {
+            "M1":  "1m",
+            "M5":  "5m",
+            "M15": "15m",
+            "H1":  "1h",
+            "H4":  "4h",
+            "D1":  "1d",
+        }
+        backend_tf = tf_map.get(interval.upper(), "5m")
+
+        try:
+            raw = await exchange.get_candles(symbol, backend_tf)
+            candles = [
+                {
+                    "time":   c.get("time") or c.get("timestamp"),
+                    "open":   c.get("open"),
+                    "high":   c.get("high"),
+                    "low":    c.get("low"),
+                    "close":  c.get("close"),
+                    "volume": c.get("volume", 0),
+                }
+                for c in (raw if isinstance(raw, list) else [])
+            ]
+            return candles
+        except Exception as exc:
+            log.error("candles fetch error: %s", exc)
+            return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
 
     @app.post("/api/execute")
     async def api_execute(request: Request):
@@ -186,6 +238,27 @@ def create_app(engine, exchange, risk_mgr=None):
             activity_log.appendleft("⏹ Agent stopped via Dashboard")
             return {"status": "ok"}
 
+        if action == "CLOSE_ALL":
+            if not exchange:
+                return JSONResponse(status_code=400, content={"status": "error", "message": "No exchange"})
+            try:
+                await exchange.close_all_positions()
+                activity_log.appendleft("🔴 Manual: Closed all positions")
+                return {"status": "ok"}
+            except Exception as exc:
+                return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
+
+        if action == "RESUME_SAFE_MODE":
+            if risk_mgr:
+                risk_mgr.trading_halted = False
+                risk_mgr.halt_reason = None
+            if engine and hasattr(engine, "safe_mode") and engine.safe_mode:
+                engine.safe_mode.deactivate("Manual Resume via Dashboard")
+            if engine:
+                engine.resume()
+            activity_log.appendleft("▶ Safe Mode Resumed via Dashboard")
+            return {"status": "ok"}
+
         if action == "CLOSE_POSITION":
             ticket = data.get("ticket")
             portion = float(data.get("portion", 1.0))
@@ -207,6 +280,27 @@ def create_app(engine, exchange, risk_mgr=None):
                 return {"status": "ok"}
             except Exception as exc:
                 return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
+
+        if action == "CLOSE_ALL":
+            if not exchange:
+                return JSONResponse(status_code=503, content={"status": "error", "message": "Exchange not connected"})
+            try:
+                await exchange.close_all_positions()
+                activity_log.appendleft("🔴 Manual: Closed ALL positions via Dashboard")
+                return {"status": "ok"}
+            except Exception as exc:
+                return JSONResponse(status_code=500, content={"status": "error", "message": str(exc)})
+
+        if action == "RESUME_SAFE_MODE":
+            if engine and hasattr(engine, 'safe_mode'):
+                try:
+                    engine.safe_mode.deactivate()
+                except Exception as exc:
+                    log.warning("safe_mode deactivate error: %s", exc)
+            if engine:
+                engine.resume()
+            activity_log.appendleft("🟢 Safe-mode deactivated & engine resumed via Dashboard")
+            return {"status": "ok"}
 
         return JSONResponse(status_code=400, content={"status": "error", "message": "Invalid action"})
 

@@ -126,8 +126,8 @@ class EventEngine:
         self.latest_decisions: dict = {}
         self.dashboard_broadcast = None # Injected by FastAPI
 
-        self._daily_loss_limit = risk_mgr.rules.get("daily_loss_limit_pct") if risk_mgr else None
-        self._max_drawdown     = risk_mgr.rules.get("max_drawdown_pct")     if risk_mgr else None
+        self._daily_loss_limit = getattr(risk_mgr, "max_daily_dd_pct", 4.0) if risk_mgr else None
+        self._max_drawdown     = getattr(risk_mgr, "max_total_dd_pct", 8.0) if risk_mgr else None
         self._rolling_windows: dict = {}
 
         self.diary_path     = "diary.jsonl"

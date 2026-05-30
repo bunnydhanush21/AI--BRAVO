@@ -3,6 +3,7 @@ import { createChart, CandlestickSeries, HistogramSeries, CrosshairMode } from '
 import { useTradingStore } from '../store/tradingStore';
 
 const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'];
+const TF_MAP = { M1: '1m', M5: '5m', M15: '15m', H1: '1h', H4: '4h', D1: '1d' };
 
 export default function MarketPanel({ asset }) {
   const chartContainerRef = useRef(null);
@@ -32,7 +33,7 @@ export default function MarketPanel({ asset }) {
 
     const fetchCandles = async () => {
       try {
-        const res = await fetch(`/api/candles/${symbol}?interval=${timeframe}`);
+        const res = await fetch(`/api/candles/${symbol}?interval=${TF_MAP[timeframe] || '5m'}`);
         if (!res.ok) {
           console.warn(`Candles API returned ${res.status}`);
           if (isMounted) setLoading(false);
