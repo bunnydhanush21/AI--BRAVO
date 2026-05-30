@@ -71,7 +71,7 @@ class TelegramExtractor:
                     log.warning(f"Failed to upload image {image_path} to Gemini: {e}")
 
             response = self.client.models.generate_content(
-                model="gemini-2.5-pro",
+                model="gemini-1.5-flash",
                 contents=contents,
                 config=genai.types.GenerateContentConfig(
                     temperature=0.0,

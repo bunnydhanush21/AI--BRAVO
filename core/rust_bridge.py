@@ -59,6 +59,12 @@ def get_orderbook_analyzer(max_history: int = 200, extreme_ratio: float = 3.0, a
         return _rust_module.OrderBookAnalyzer(max_history, extreme_ratio, anomaly_mult)
     return None
 
+def get_bybit_client(api_key: str, api_secret: str, testnet: bool = False):
+    """Get the Rust Bybit client if available, else None."""
+    if RUST_AVAILABLE and hasattr(_rust_module, "BybitClient"):
+        return _rust_module.BybitClient(api_key, api_secret, testnet)
+    return None
+
 
 # ── Direct access for advanced usage ──
 if RUST_AVAILABLE:
@@ -69,3 +75,5 @@ if RUST_AVAILABLE:
     OrderBookAnalyzer = _rust_module.OrderBookAnalyzer
     OrderRequest = _rust_module.OrderRequest
     Candle = _rust_module.Candle
+    if hasattr(_rust_module, "BybitClient"):
+        BybitClient = _rust_module.BybitClient

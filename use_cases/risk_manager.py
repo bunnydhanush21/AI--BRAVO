@@ -54,10 +54,10 @@ class RiskManager:
         asset = scored_signal.get("asset")
         confidence = scored_signal.get("final_confidence", 0.5)
         
-        # Max risk per trade (dynamically adjusted by the learning engine, default 1%)
-        base_risk_pct = 0.01 
+        # Max risk per trade (dynamically adjusted by the learning engine, default 0.25% for small accounts)
+        base_risk_pct = 0.0025 
         if self.learning_engine:
-            base_risk_pct = self.learning_engine.get_param("max_risk_per_trade_pct", 0.01)
+            base_risk_pct = self.learning_engine.get_param("max_risk_per_trade_pct", 0.0025)
         
         # Dynamic risk based on confidence score
         dynamic_risk_pct = base_risk_pct * confidence

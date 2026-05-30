@@ -11,7 +11,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [Analyzer] %(message
 class TelegramAnalyzer:
     def __init__(self):
         self.db = TelegramDB()
-        self.atlas = ATLASStrategy(provider="google", model="gemini-2.5-pro")
+        self.atlas = ATLASStrategy(provider="google", model="gemini-1.5-flash")
         self.mt5 = BravoMT5()
         self.mt5.connect()
 
@@ -88,7 +88,7 @@ Return ONLY JSON format:
             
             client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
             response = client.models.generate_content(
-                model="gemini-2.5-pro",
+                model="gemini-1.5-flash",
                 contents=prompt,
                 config=genai.types.GenerateContentConfig(
                     temperature=0.2,
