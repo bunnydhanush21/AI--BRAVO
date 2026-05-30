@@ -11,6 +11,9 @@ mod execution_pipeline;
 mod tick_engine;
 mod orderbook;
 mod latency;
+mod bybit_client;
+
+use bybit_client::BybitClient;
 
 /// AI Bravo Rust Execution Core
 ///
@@ -38,6 +41,9 @@ fn bravo_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Latency tracker
     m.add_class::<latency::NanoTracker>()?;
+
+    // Bybit Client
+    m.add_class::<BybitClient>()?;
 
     // Module metadata
     m.add("__version__", "0.1.0")?;
