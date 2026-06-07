@@ -1,0 +1,14 @@
+/Users/dhanush/work/Project M5/AIBravo/src_rust/target/release/deps/serde-fe34e0c8a8edfd41.d: /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/dhanush/work/Project\ M5/AIBravo/src_rust/target/release/build/serde-4ec93e98c4b19d0e/out/private.rs
+
+/Users/dhanush/work/Project M5/AIBravo/src_rust/target/release/deps/libserde-fe34e0c8a8edfd41.rlib: /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/dhanush/work/Project\ M5/AIBravo/src_rust/target/release/build/serde-4ec93e98c4b19d0e/out/private.rs
+
+/Users/dhanush/work/Project M5/AIBravo/src_rust/target/release/deps/libserde-fe34e0c8a8edfd41.rmeta: /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/dhanush/work/Project\ M5/AIBravo/src_rust/target/release/build/serde-4ec93e98c4b19d0e/out/private.rs
+
+/Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs:
+/Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs:
+/Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs:
+/Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs:
+/Users/dhanush/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs:
+/Users/dhanush/work/Project\ M5/AIBravo/src_rust/target/release/build/serde-4ec93e98c4b19d0e/out/private.rs:
+
+# env-dep:OUT_DIR=/Users/dhanush/work/Project M5/AIBravo/src_rust/target/release/build/serde-4ec93e98c4b19d0e/out

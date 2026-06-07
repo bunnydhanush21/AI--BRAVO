@@ -10,6 +10,7 @@ export interface BackendState {
   user_state: {
     balance: number;
     total_value: number;
+    equity?: number;
     positions: any[];
   };
   risk: any;
@@ -25,6 +26,9 @@ export interface BackendState {
     equity_status?: string;
     model_drift?: string;
     reasoning?: string;
+    omni?: any;
+    reasoning_context?: any;
+    sniper_data?: any;
   };
   news_events?: any[];
 }

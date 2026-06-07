@@ -59,8 +59,23 @@ class RiskManager:
         if self.learning_engine:
             base_risk_pct = self.learning_engine.get_param("max_risk_per_trade_pct", 0.0025)
         
-        # Dynamic risk based on confidence score
-        dynamic_risk_pct = base_risk_pct * confidence
+        # Aggressive Growth Mode Scaling
+        tqi_score = scored_signal.get("tqi_score", "A")
+        tqi_multiplier = 1.0
+        
+        import os
+        is_aggressive_mode = os.getenv("AGGRESSIVE_MODE", "true").lower() == "true"
+        
+        if is_aggressive_mode:
+            if tqi_score == "S+":
+                tqi_multiplier = 3.0
+                log.info(f"🔥 AGGRESSIVE MODE: S+ Setup Detected. Scaling position size by {tqi_multiplier}x")
+            elif tqi_score == "S":
+                tqi_multiplier = 2.0
+                log.info(f"🔥 AGGRESSIVE MODE: S Setup Detected. Scaling position size by {tqi_multiplier}x")
+                
+        # Dynamic risk based on confidence score and TQI multiplier
+        dynamic_risk_pct = base_risk_pct * confidence * tqi_multiplier
 
         # Calculate lot size based on stop loss distance
         sl_price = scored_signal.get("sl")

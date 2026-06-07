@@ -2,7 +2,7 @@
 core/safe_mode.py — Emergency Safe Mode & Kill Switch
 
 Activates when any emergency condition is detected:
-  - MT5 disconnect
+  - Broker disconnect
   - DD threshold exceeded
   - Spread spike
   - API failure
@@ -30,7 +30,7 @@ SAFE_LOG_PATH = Path("data/logs/safe_mode_log.jsonl")
 
 
 class SafeModeReason(str, Enum):
-    MT5_DISCONNECT        = "MT5_DISCONNECT"
+    BROKER_DISCONNECT     = "BROKER_DISCONNECT"
     DAILY_DD_EXCEEDED     = "DAILY_DD_EXCEEDED"
     TOTAL_DD_EXCEEDED     = "TOTAL_DD_EXCEEDED"
     SPREAD_SPIKE          = "SPREAD_SPIKE"
@@ -137,10 +137,10 @@ class SafeModeController:
     # ─────────────────────────────────────────
     # AUTO-CHECKS  (call from engine cycle)
     # ─────────────────────────────────────────
-    def check_mt5(self, connected: bool, latency_ms: float,
+    def check_broker(self, connected: bool, latency_ms: float,
                   max_latency_ms: float = 500):
         if not connected:
-            self.activate(SafeModeReason.MT5_DISCONNECT, "MT5 connection lost")
+            self.activate(SafeModeReason.BROKER_DISCONNECT, "Broker connection lost")
         elif latency_ms > max_latency_ms:
             self.activate(SafeModeReason.LATENCY_ABNORMAL,
                           f"RTT {latency_ms:.0f}ms > {max_latency_ms:.0f}ms")

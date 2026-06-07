@@ -4,17 +4,20 @@ from typing import Dict, Any
 from infrastructure.ctrader.client import OrderType
 from core.rust_bridge import get_bybit_client, get_execution_pipeline, OrderRequest
 
+from use_cases.execution_multiplexer import ExecutionMultiplexer
+
 log = logging.getLogger("ExecutionEngine")
 
 class ExecutionEngine:
     """
     Final step in the trading pipeline.
-    Applies Risk Management sizing and sends the execution request to cTrader or Bybit.
+    Applies Risk Management sizing and sends the execution request to the Multiplexer.
     """
 
-    def __init__(self, exchange, risk_manager):
+    def __init__(self, exchange, risk_manager, delta_client=None):
         self.exchange = exchange
         self.risk_manager = risk_manager
+        self.delta_client = delta_client
         
         # Phase 2: Rust Execution Core Integration
         self.pipeline = get_execution_pipeline(1024)
@@ -24,6 +27,10 @@ class ExecutionEngine:
         bybit_testnet = os.getenv("BYBIT_TESTNET", "true").lower() == "true"
         
         self.bybit = get_bybit_client(bybit_api_key, bybit_api_secret, bybit_testnet)
+        
+        # Initialize Multiplexer
+        self.multiplexer = ExecutionMultiplexer(exchange, self.bybit, self.delta_client)
+        
         if self.bybit:
             log.info("🚀 Rust Bybit Execution Client Initialized")
         else:
@@ -34,24 +41,30 @@ class ExecutionEngine:
         asset = scored_signal.get("asset")
         direction = scored_signal.get("direction", "").upper()
         
-        # 1. Apply Risk Management
+        # 1. Conviction Engine Filter (Aggressive Growth Mode)
+        conviction_score = scored_signal.get("tqi_score", "A") # Default A if not scored
+        is_aggressive_mode = os.getenv("AGGRESSIVE_MODE", "true").lower() == "true"
+        
+        if is_aggressive_mode and conviction_score in ["B", "C"]:
+            log.warning(f"🛡️ Aggressive Mode: Rejected {asset} trade. Conviction too low (TQI: {conviction_score})")
+            return {"status": "error", "message": f"Rejected by Conviction Engine: TQI {conviction_score}"}
+
+        # 2. Apply Risk Management
         approved, volume = self.risk_manager.calculate_position_size(scored_signal)
         
         if not approved or volume <= 0:
             log.warning(f"Execution Engine rejected trade for {asset} (Risk Manager denied)")
             return {"status": "error", "message": "Risk limits exceeded"}
 
-        # 2. Extract execution parameters
+        # 3. Extract execution parameters
         entry_price = scored_signal.get("entry", 0.0)
         sl_price = scored_signal.get("sl", 0.0)
         tp_price = scored_signal.get("tp", 0.0)
         
-        # Determine order type based on whether entry price is specified
         order_type = OrderType.LIMIT if entry_price > 0 else OrderType.MARKET
 
-        log.info(f"🚀 Executing {direction} on {asset} | Vol: {volume} | Type: {order_type.name} | SL: {sl_price} | TP: {tp_price}")
+        log.info(f"🚀 Executing {direction} on {asset} | Vol: {volume} | TQI: {conviction_score} | Type: {order_type.name}")
 
-        # If we have the Rust Pipeline, we can enqueue the order (for metrics/latency tracking)
         if self.pipeline:
             try:
                 order = OrderRequest(asset, direction, volume, sl_price, tp_price, "")
@@ -59,48 +72,14 @@ class ExecutionEngine:
             except Exception as e:
                 log.debug(f"Pipeline submission error: {e}")
 
-        # 3. Route to specific exchange (Multiplexer)
-        # Identify Crypto pairs (e.g. BTCUSDT, ETHUSDT) by the "USDT" suffix
-        is_crypto = asset.endswith("USDT") or asset.endswith("USDC")
-        
-        if is_crypto and self.bybit:
-            log.info(f"⚡ Routing {asset} execution to Rust Bybit Core...")
-            try:
-                res_str = self.bybit.place_market_order(asset, direction, volume)
-                log.info(f"Bybit API Response: {res_str}")
-                return {"status": "ok", "provider": "bybit", "response": res_str}
-            except Exception as e:
-                log.error(f"❌ Bybit execution failed: {e}")
-                return {"status": "error", "message": str(e)}
-
-        # Default fallback: cTrader (Forex, Metals, Indices)
-        log.info(f"🌍 Routing {asset} execution to cTrader API...")
-        if direction == "BUY":
-            res = await self.exchange.place_buy_order(
-                symbol=asset,
-                volume=volume,
-                sl=sl_price,
-                tp=tp_price,
-                order_type=order_type,
-                entry_price=entry_price
-            )
-        elif direction == "SELL":
-            res = await self.exchange.place_sell_order(
-                symbol=asset,
-                volume=volume,
-                sl=sl_price,
-                tp=tp_price,
-                order_type=order_type,
-                entry_price=entry_price
-            )
-        else:
-            log.error(f"Unknown direction '{direction}' for {asset}")
-            return {"status": "error", "message": "Unknown direction"}
-
-        if res.get("status") == "ok":
-            log.info(f"✅ Trade executed successfully on cTrader. Ticket: {res.get('ticket')}")
-        else:
-            log.error(f"❌ cTrader execution failed: {res.get('message')}")
-            
-        res["provider"] = "ctrader"
+        # 4. Route to Multiplexer
+        res = await self.multiplexer.route_order(
+            asset=asset,
+            direction=direction,
+            volume=volume,
+            sl_price=sl_price,
+            tp_price=tp_price,
+            order_type=order_type,
+            conviction_score=conviction_score
+        )
         return res

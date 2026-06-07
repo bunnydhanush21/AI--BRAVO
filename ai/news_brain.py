@@ -1,5 +1,6 @@
 """
 ai/news_brain.py — AI Bravo Real-Time Financial News Intelligence
+(Phase 3.5: JPMorgan Event-Driven Institutional Scaffold)
 
 Fetches, filters, and scores high-impact financial news from:
   - Forex Factory (economic calendar)
@@ -7,6 +8,11 @@ Fetches, filters, and scores high-impact financial news from:
   - Investing.com
   - CoinDesk / The Block
   - ForexLive / Reuters / Bloomberg (RSS)
+
+Phase 3.5 additions:
+  - Historical price reaction database (SQLite)
+  - ATR-based implied move estimation
+  - Provenance-tagged event output
 
 Focus: central bank updates, economic data (CPI/NFP/rates),
 crypto on-chain activity, regulatory news, major market-moving events.
@@ -17,6 +23,8 @@ Output: Top 3-5 highest-impact events as structured JSON.
 import asyncio
 import aiohttp
 import logging
+import os
+import sqlite3
 import time
 import re
 import json
@@ -25,6 +33,8 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Tuple
 from collections import deque
 from dataclasses import dataclass, field, asdict
+
+from ai.base_agent import BaseSubAgent
 
 log = logging.getLogger("BravoNews")
 
@@ -152,14 +162,98 @@ NOISE_KEYWORDS = {
 
 
 # ──────────────────────────────────────────────────────────────────
+# HISTORICAL REACTION DATABASE
+# ──────────────────────────────────────────────────────────────────
+
+class NewsReactionDB:
+    """SQLite-backed historical event → price reaction database."""
+
+    def __init__(self):
+        db_dir = os.path.join(os.path.dirname(__file__), "memory")
+        os.makedirs(db_dir, exist_ok=True)
+        self.db_path = os.path.join(db_dir, "news_reactions.db")
+        self._init_db()
+
+    def _get_conn(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_db(self):
+        conn = self._get_conn()
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS event_reactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                event_date TEXT NOT NULL,
+                asset TEXT NOT NULL,
+                pre_event_price REAL,
+                post_event_price REAL,
+                reaction_pct REAL,
+                direction TEXT,
+                surprise_factor REAL DEFAULT 0.0,
+                source TEXT DEFAULT 'observed'
+            );
+            CREATE INDEX IF NOT EXISTS idx_event_type ON event_reactions(event_type);
+            CREATE INDEX IF NOT EXISTS idx_event_asset ON event_reactions(event_type, asset);
+        """)
+        conn.commit()
+        conn.close()
+
+    def log_reaction(self, event_type: str, event_date: str, asset: str,
+                     pre_price: float, post_price: float, surprise_factor: float = 0.0):
+        """Log a historical event → price reaction."""
+        reaction_pct = ((post_price - pre_price) / pre_price * 100) if pre_price > 0 else 0
+        direction = "up" if reaction_pct > 0 else ("down" if reaction_pct < 0 else "flat")
+        conn = self._get_conn()
+        conn.execute("""
+            INSERT INTO event_reactions (event_type, event_date, asset, pre_event_price,
+                post_event_price, reaction_pct, direction, surprise_factor)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (event_type, event_date, asset, pre_price, post_price, reaction_pct, direction, surprise_factor))
+        conn.commit()
+        conn.close()
+
+    def get_historical_reaction(self, event_type: str, asset: str = None) -> Dict[str, Any]:
+        """Get average historical reaction for an event type."""
+        conn = self._get_conn()
+        if asset:
+            rows = conn.execute(
+                "SELECT reaction_pct, direction FROM event_reactions WHERE event_type = ? AND asset = ? ORDER BY id DESC LIMIT 50",
+                (event_type, asset)
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT reaction_pct, direction FROM event_reactions WHERE event_type = ? ORDER BY id DESC LIMIT 50",
+                (event_type,)
+            ).fetchall()
+        conn.close()
+
+        if not rows:
+            return {"avg_reaction_pct": None, "direction_bias": None, "sample_size": 0, "available": False}
+
+        reactions = [dict(r) for r in rows]
+        avg_reaction = sum(r["reaction_pct"] for r in reactions) / len(reactions)
+        up_count = sum(1 for r in reactions if r["direction"] == "up")
+        direction_bias = up_count / len(reactions)  # 0.0 = always down, 1.0 = always up
+
+        return {
+            "avg_reaction_pct": round(avg_reaction, 4),
+            "direction_bias": round(direction_bias, 3),
+            "sample_size": len(reactions),
+            "available": True,
+        }
+
+
+# ──────────────────────────────────────────────────────────────────
 # NEWS BRAIN
 # ──────────────────────────────────────────────────────────────────
 
-class NewsBrain:
+class NewsBrain(BaseSubAgent):
     """
     Real-time financial news collector and scorer.
-    Fetches from multiple sources, deduplicates, scores by impact,
-    and returns the top 3-5 market-moving events.
+    Phase 3.5: JPMorgan event-driven institutional scaffold with
+    historical reaction database and implied move estimation.
     """
 
     MAX_EVENTS = 50          # Max events to hold in memory
@@ -168,14 +262,28 @@ class NewsBrain:
     DEDUPE_WINDOW_H = 6      # Deduplicate within 6 hours
     REQUEST_TIMEOUT = 15     # HTTP timeout in seconds
 
-    def __init__(self):
+    # Event type mapping for historical reaction lookups
+    _EVENT_TYPES = {
+        "nfp": "NFP", "non-farm": "NFP", "payrolls": "NFP",
+        "cpi": "CPI", "inflation": "CPI",
+        "fomc": "FOMC", "rate decision": "FOMC", "fed": "FOMC",
+        "gdp": "GDP",
+        "ecb": "ECB", "lagarde": "ECB",
+        "pmi": "PMI", "ism": "PMI",
+        "retail sales": "RETAIL_SALES",
+        "jobless claims": "JOBLESS_CLAIMS",
+    }
+
+    def __init__(self, atlas_agent=None):
+        super().__init__(name="news", atlas_agent=atlas_agent)
         self._events: deque = deque(maxlen=self.MAX_EVENTS)
         self._seen_hashes: deque = deque(maxlen=500)
         self._last_fetch: float = 0
         self._session: Optional[aiohttp.ClientSession] = None
         self._calendar_cache: List[Dict] = []
         self._calendar_cache_time: float = 0
-        log.info("NewsBrain initialized — multi-source financial news intelligence")
+        self._reaction_db = NewsReactionDB()
+        log.info("NewsBrain initialized — JPMorgan event-driven scaffold")
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -210,21 +318,111 @@ class NewsBrain:
         top = filtered[:self.TOP_N] if filtered else sorted_events[:3]
         return [e.to_dict() for e in top]
 
+    def _classify_event_type(self, headline: str) -> Optional[str]:
+        """Map a headline to a canonical event type for historical lookups."""
+        text = headline.lower()
+        for keyword, event_type in self._EVENT_TYPES.items():
+            if keyword in text:
+                return event_type
+        return None
+
+    def _estimate_implied_move(self, event_type: str, atr_pct: float = None) -> Dict[str, Any]:
+        """Estimate implied move using ATR-based proxy (since real IV data requires paid feeds)."""
+        # ATR-based proxy: for high-impact events, expect 1.5–2.0x ATR move
+        multipliers = {
+            "NFP": 2.0, "FOMC": 2.5, "CPI": 1.8, "GDP": 1.5,
+            "ECB": 2.0, "PMI": 1.3, "RETAIL_SALES": 1.2, "JOBLESS_CLAIMS": 1.0,
+        }
+        mult = multipliers.get(event_type, 1.5)
+
+        if atr_pct and atr_pct > 0:
+            return {
+                "implied_move_pct": round(atr_pct * mult, 4),
+                "method": "atr_proxy",
+                "multiplier": mult,
+                "available": True,
+            }
+        return {"implied_move_pct": None, "method": "unavailable", "available": False}
+
+    async def perceive(self, **kwargs) -> Dict[str, Any]:
+        """
+        1. Perceive: typed snapshot with per-field provenance + timestamps.
+        Phase 3.5: Enriched with historical reactions and implied moves.
+        """
+        events = await self.get_top_events()
+
+        # Enrich each event with historical reaction data and implied move
+        enriched_events = []
+        for event in events:
+            event_type = self._classify_event_type(event.get("headline", ""))
+            enrichment = {
+                "event_type": event_type,
+                "historical_reaction": {"available": False},
+                "implied_move": {"available": False},
+            }
+
+            if event_type:
+                # Historical reaction
+                enrichment["historical_reaction"] = self._reaction_db.get_historical_reaction(event_type)
+
+                # Implied move estimation
+                atr_pct = kwargs.get("atr_pct", None)
+                enrichment["implied_move"] = self._estimate_implied_move(event_type, atr_pct)
+
+            enriched_events.append({**event, **enrichment})
+
+        return {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "top_news": enriched_events,
+            "source": "news_brain_v3.5",
+        }
+
+    def log_event_reaction(self, event_type: str, asset: str,
+                           pre_price: float, post_price: float,
+                           surprise_factor: float = 0.0):
+        """Public API to log an observed event reaction for learning."""
+        self._reaction_db.log_reaction(
+            event_type=event_type,
+            event_date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            asset=asset,
+            pre_price=pre_price,
+            post_price=post_price,
+            surprise_factor=surprise_factor,
+        )
+
     async def get_trading_context(self) -> str:
         """
         Returns a formatted string for injection into LLM prompts.
+        Phase 3.5: Includes historical reaction data.
         """
-        events = await self.get_top_events()
+        snapshot = await self.perceive()
+        events = snapshot.get("top_news", [])
         if not events:
             return "NEWS: No significant market-moving events detected."
 
-        lines = ["━━━ LIVE NEWS INTELLIGENCE ━━━"]
+        lines = ["━━━ LIVE NEWS INTELLIGENCE (JPMorgan Scaffold) ━━━"]
         for i, e in enumerate(events, 1):
-            lines.append(
+            line = (
                 f"  {i}. [{e['impact']}] [{e['category']}] {e['headline']}\n"
                 f"     Source: {e['source']} | {e['time']}\n"
                 f"     {e['summary']}"
             )
+
+            # Add historical reaction data
+            hist = e.get("historical_reaction", {})
+            if hist.get("available"):
+                line += (
+                    f"\n     📊 Historical: avg {hist['avg_reaction_pct']:.3f}% move, "
+                    f"direction bias {hist['direction_bias']:.1%} bullish "
+                    f"(n={hist['sample_size']})"
+                )
+
+            # Add implied move
+            impl = e.get("implied_move", {})
+            if impl.get("available"):
+                line += f"\n     📈 Implied move: ±{impl['implied_move_pct']:.3f}% ({impl['method']})"
+
+            lines.append(line)
         return "\n".join(lines)
 
     # ──────────────────────────────────────────────────────────────────

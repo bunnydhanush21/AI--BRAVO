@@ -82,8 +82,18 @@ def main():
         from mcp_server import run_mcp_server
         threading.Thread(target=run_mcp_server, args=(exchange, "0.0.0.0", 8080), daemon=True).start()
 
+    # ── Preflight Status ──
+    from core.preflight import print_preflight_status
+    print_preflight_status()
+
     # ── AI Models ──
-    atlas = ATLASStrategy(provider=provider, model=model)
+    has_llm_key = bool(os.getenv("OPENAI_API_KEY") or os.getenv("ANTHROPIC_API_KEY") or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY") or os.getenv("OPENROUTER_API_KEY") or os.getenv("APIFREELLM_API_KEY"))
+    if has_llm_key:
+        atlas = ATLASStrategy(provider=provider, model=model)
+    else:
+        logging.warning("⚠️ No LLM keys found. ATLAS is currently DISABLED. Add keys via the UI to activate.")
+        atlas = None
+
     ml_model        = RandomForestStrategy(model_path="ai/rf_model.pkl")
     indicator_model = LLMStrategy(provider="mock")
     ensemble        = EnsembleStrategy(models=[ml_model, indicator_model], mode="majority")
@@ -104,8 +114,11 @@ def main():
     db_repo = SignalRepository()
     learning_engine = ContinuousLearningEngine(db_repo)
     
+    from infrastructure.delta.client import BravoDeltaClient
+    delta_client = BravoDeltaClient()
+    
     risk_mgr = RiskManager(exchange, learning_engine=learning_engine, max_daily_dd_pct=4.0, max_total_dd_pct=8.0)
-    execution_engine = ExecutionEngine(exchange, risk_mgr)
+    execution_engine = ExecutionEngine(exchange, risk_mgr, delta_client=delta_client)
     
     market_analyst = ContextualMarketAnalyst(exchange, global_aggregator=None) # Will link below
     signal_scorer = SignalScorer(market_analyst, learning_engine=learning_engine)
@@ -114,7 +127,7 @@ def main():
     strategy_engine.register_strategy("Telegram_Signal_Follower")
     
     # ── Intelligence & Sentiment ──
-    from ai_layer.sentiment_brain import SentimentBrain
+    from ai.sentiment_brain import SentimentBrain
     from ai_layer.autonomous_scanner import AutonomousScanner
     from ai_layer.global_aggregator import GlobalContextAggregator
     
@@ -156,7 +169,7 @@ def main():
         microstructure = MicrostructureBrain()
     except Exception as e: logging.error(f"Failed to load MicrostructureBrain: {e}")
     
-    sentiment_brain = SentimentBrain(db_repo=db_repo)
+    sentiment_brain = SentimentBrain()
     
     # ── Omni-Intelligence Aggregator ──
     global_aggregator = GlobalContextAggregator(
@@ -208,7 +221,7 @@ def main():
         from dashboard.fastapi_server import create_app
         import uvicorn
         app = create_app(engine, exchange, risk_mgr, global_aggregator)
-        config = uvicorn.Config(app, host="0.0.0.0", port=5000, log_level="warning")
+        config = uvicorn.Config(app, host="0.0.0.0", port=5001, log_level="warning")
         server = uvicorn.Server(config)
         tasks.append(asyncio.create_task(server.serve(), name="Dashboard"))
         

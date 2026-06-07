@@ -16,7 +16,7 @@ _rust_module = None
 try:
     import bravo_core as _rust_module
     RUST_AVAILABLE = True
-    log.info("⚡ bravo_core Rust extension loaded (v%s)", _rust_module.__version__)
+    log.info("⚡ bravo_core Rust extension loaded (v%s)", getattr(_rust_module, "__version__", "unknown"))
 except ImportError:
     log.info("🐍 bravo_core Rust extension not available — using pure Python fallback")
 

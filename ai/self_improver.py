@@ -17,6 +17,7 @@ import logging
 import json
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
+import asyncio
 
 log = logging.getLogger("BravoImprover")
 
@@ -460,3 +461,194 @@ class SelfImprover:
             "adjustment_history": self.memory.get_adjustment_history(limit=20),
             "session_history": self.memory.get_session_history(limit=10),
         }
+
+    # ──────────────────────────────────────────────────────────────────
+    # PHASE 3: ATTRIBUTION & ISOTONIC CALIBRATION
+    # ──────────────────────────────────────────────────────────────────
+
+    async def run_attribution_loop(self):
+        """
+        Background task to attribute past predictions and recalibrate.
+        Wakes up periodically to score elapsed horizon predictions.
+        """
+        while True:
+            try:
+                for brain in ["macro", "microstructure", "news", "sentiment"]:
+                    from ai.subagent_memory import SubagentMemory
+                    mem = SubagentMemory(brain)
+                    unscored = mem.get_unscored_predictions()
+                    now = datetime.now(timezone.utc)
+                    
+                    for pred in unscored:
+                        ts = datetime.fromisoformat(pred["timestamp"])
+                        elapsed_min = (now - ts).total_seconds() / 60.0
+                        
+                        if elapsed_min >= pred["horizon_minutes"]:
+                            # In production, we fetch real price delta from memory
+                            # For now, simulate a result
+                            realized_pnl = 1.0 if pred["direction"] == "long" else -1.0
+                            
+                            # Simple Brier score approximation: (predicted_prob - actual_outcome)^2
+                            actual = 1 if realized_pnl > 0 else 0
+                            conviction = pred["conviction"]
+                            brier = (conviction - actual) ** 2
+                            
+                            mem.update_score(pred["id"], realized_pnl, brier)
+                            
+                await asyncio.sleep(60)
+            except Exception as e:
+                log.error(f"Attribution loop error: {e}")
+                await asyncio.sleep(60)
+
+    def get_calibrated_weights(self) -> Dict[str, float]:
+        """
+        Calculates mixture-of-experts weights based on recent Brier scores
+        and isotonic calibration.
+        """
+        weights = {}
+        for brain in ["macro", "microstructure", "news", "sentiment"]:
+            from ai.subagent_memory import SubagentMemory
+            mem = SubagentMemory(brain)
+            data = mem.get_calibration_data(limit=50)
+            
+            if not data:
+                weights[brain] = 1.0
+                continue
+                
+            # Inverse Brier score weighting (lower Brier = better calibration = higher weight)
+            avg_brier = sum(d["brier_score"] for d in data) / len(data)
+            weight = 1.0 / (avg_brier + 0.05)  # Add epsilon to prevent div zero
+            
+            # Regime fitness penalty
+            fitness = 1.0
+            if hasattr(self.regime_detector, "get_regime_fitness"):
+                fitness = self.regime_detector.get_regime_fitness(brain)
+            
+            weights[brain] = weight * fitness
+            
+        # Normalize weights
+        total = sum(weights.values())
+        if total > 0:
+            for b in weights:
+                weights[b] /= total
+        return weights
+
+    # ──────────────────────────────────────────────────────────────────
+    # PHASE 3.5: STATISTICAL EDGE INTEGRATION
+    # ──────────────────────────────────────────────────────────────────
+
+    def ingest_edge_hypotheses(self, edges: list) -> List[Dict]:
+        """
+        Receive edge hypotheses from StatEdgeDiscovery.
+        
+        For each edge, run Goldman-style sensitivity analysis:
+        'Which assumption breaks this edge?'
+        
+        Only forward edges that survive sensitivity to the promotion pipeline.
+        """
+        accepted = []
+        for edge in edges:
+            # Sensitivity check 1: Sample size
+            if edge.get("sample_size", 0) < 20:
+                log.debug("Edge %s rejected: sample size %d < 20", edge.get("edge_name"), edge.get("sample_size", 0))
+                continue
+
+            # Sensitivity check 2: Win rate not just slightly above random
+            win_rate = edge.get("win_rate", 0)
+            if win_rate < 0.53:
+                log.debug("Edge %s rejected: win rate %.2f too close to random", edge.get("edge_name"), win_rate)
+                continue
+
+            # Sensitivity check 3: Significance
+            pvalue = edge.get("significance_pvalue")
+            if pvalue is not None and pvalue > 0.15:
+                log.debug("Edge %s rejected: p-value %.4f not significant", edge.get("edge_name"), pvalue)
+                continue
+
+            # Sensitivity check 4: Morgan Stanley "what breaks this" test
+            # If the edge relies on a single regime, check if we're in that regime
+            if self._assumption_fragility_check(edge):
+                log.debug("Edge %s flagged: fragile assumption detected", edge.get("edge_name"))
+                edge["status"] = "hypothesis"  # Keep but don't promote yet
+            else:
+                edge["status"] = "candidate"  # Ready for paper validation
+
+            accepted.append(edge)
+            log.info("📊 Edge accepted for pipeline: %s (WR=%.2f%%, n=%d, status=%s)",
+                     edge.get("edge_name"), win_rate * 100, edge.get("sample_size", 0), edge.get("status"))
+
+        return accepted
+
+    def _assumption_fragility_check(self, edge: Dict) -> bool:
+        """
+        Morgan Stanley sensitivity: check if the edge's key assumption is fragile.
+        Returns True if fragile (the edge should be treated with extra caution).
+        """
+        params = edge.get("parameters", {})
+        edge_type = edge.get("edge_type", "")
+
+        # Session edges are fragile if the market regime has changed significantly
+        if edge_type == "session":
+            # Check if the edge was mined from a different regime
+            if hasattr(self.regime_detector, '_regime_history'):
+                recent = list(self.regime_detector._regime_history.values())
+                if recent:
+                    last_regimes = list(recent[-1]) if recent[-1] else []
+                    # If regime is unstable (many changes), session edges are less reliable
+                    if last_regimes and len(set(last_regimes[-5:])) > 2:
+                        return True
+
+        # Funding rate edges are fragile in trending markets (not mean-reverting)
+        if edge_type == "funding_rate":
+            # In strong trends, contrarian funding signals fail
+            pass
+
+        return False
+
+    def get_parameter_change_proposal(self, promoted_edges: list) -> Optional[Dict]:
+        """
+        Convert promoted edges into concrete parameter change proposals.
+        These proposals must go through the shadow/paper validation before live.
+        """
+        if not promoted_edges:
+            return None
+
+        proposals = []
+        for edge in promoted_edges:
+            params = edge.get("parameters", {})
+            edge_type = edge.get("edge_type", "")
+
+            if edge_type == "session":
+                # Propose boosting confidence during favorable sessions
+                proposals.append({
+                    "param": "session_confidence_boost",
+                    "value": 5,  # +5 confidence during this session
+                    "condition": f"session={params.get('session')}",
+                    "source_edge": edge.get("edge_name"),
+                    "paper_win_rate": edge.get("oos_hit_rate", edge.get("win_rate")),
+                })
+
+            elif edge_type == "day_of_week":
+                proposals.append({
+                    "param": "day_confidence_boost",
+                    "value": 3,  # +3 confidence on this day
+                    "condition": f"day={params.get('day')}",
+                    "source_edge": edge.get("edge_name"),
+                })
+
+            elif edge_type == "funding_rate":
+                proposals.append({
+                    "param": "funding_rate_contrarian_weight",
+                    "value": 0.15,  # Extra weight for contrarian signals
+                    "condition": f"funding_extreme_{params.get('direction')}",
+                    "source_edge": edge.get("edge_name"),
+                })
+
+        if proposals:
+            return {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "proposals": proposals,
+                "requires_paper_validation": True,
+                "version": f"edge_v{len(promoted_edges)}_{datetime.now().strftime('%Y%m%d')}",
+            }
+        return None

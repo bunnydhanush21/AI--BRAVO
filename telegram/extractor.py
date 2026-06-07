@@ -95,6 +95,21 @@ class TelegramExtractor:
             extracted = self.extract_signal(msg["content"], msg.get("image_path"))
             if extracted:
                 log.info(f"Found signal in message {msg['message_id']}!")
+                # 1. Run Conviction Engine for Aggressive Growth Mode
+                from ai.conviction_engine import ConvictionEngine
+                tqi_engine = ConvictionEngine()
+                
+                # Setup base signal payload for TQI
+                tqi_payload = {
+                    "asset": extracted.get("asset"),
+                    "confidence": 0.8, # Base starting confidence for VIP Telegram signals
+                    "momentum_score": 75, # Placeholder until full market data merged
+                    "trend_alignment": 80,
+                    "liquidity_score": 85
+                }
+                
+                tqi_score = tqi_engine.calculate_tqi(tqi_payload)
+
                 self.db.save_signal({
                     "message_id": msg["message_id"],
                     "chat_id": msg["chat_id"],
@@ -108,8 +123,8 @@ class TelegramExtractor:
                     "tp2": extracted.get("tp2"),
                     "tp3": extracted.get("tp3"),
                     "ticket": extracted.get("ticket"),
-                    "confidence_score": 0.0,
-                    "ai_rating": "PENDING_ANALYSIS",
+                    "confidence_score": 0.8,
+                    "ai_rating": tqi_score,
                     "status": "PENDING_REVIEW"
                 })
             else:

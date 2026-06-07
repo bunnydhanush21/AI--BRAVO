@@ -55,6 +55,7 @@ class ATLASStrategy:
         "openrouter",
         "groq",
         "antigravity",
+        "ollama",
     )
 
     def __init__(self, provider: str = "openai", model: str = None):
@@ -93,6 +94,7 @@ class ATLASStrategy:
                 "openrouter": "google/gemini-2.5-pro",  # Very capable free model on OpenRouter
                 "groq": "llama3-70b-8192",  # Extremely fast free model on Groq
                 "antigravity": "gemini-2.5-pro",
+                "ollama": "llama3",
             }.get(self.provider, "gpt-4o")
         )
 
@@ -114,6 +116,7 @@ class ATLASStrategy:
         sentiment_context: str = None,
         macro_context: str = None,
         microstructure_context: str = None,
+        expert_weights: Dict[str, float] = None,
     ):
         """Update the live intelligence context. Called by the engine each cycle."""
         changed = False
@@ -164,6 +167,13 @@ class ATLASStrategy:
                 self.system_prompt += f"\n\n{self._ns_context}"
             if hasattr(self, "_skill_context") and self._skill_context:
                 self.system_prompt += f"\n\n{self._skill_context}"
+            if hasattr(self, "_expert_weights") and self._expert_weights:
+                weights_str = "\n".join([f"  - {k.capitalize()}: {v:.2f}" for k, v in self._expert_weights.items()])
+                self.system_prompt += (
+                    f"\n\n[MIXTURE-OF-EXPERTS WEIGHTS]\n"
+                    f"Prioritize the context segments based on these calibrated confidence weights:\n"
+                    f"{weights_str}"
+                )
             self._context_dirty = False
 
     def _validate_api_key(self):
@@ -268,6 +278,14 @@ class ATLASStrategy:
             except Exception as e:
                 logging.warning(f"Pattern detection failed: {e}")
 
+            import time
+            from datetime import datetime
+            
+            tech_report_str = ""
+            sent_report_str = ""
+            debate_str = ""
+            user_prompt_str = ""
+            
             if self.provider == "antigravity":
                 # Delegate entirely to the native Antigravity multi-agent orchestration
                 user_prompt = build_user_prompt(
@@ -278,6 +296,7 @@ class ATLASStrategy:
                     performance_summary=self._performance_summary,
                     pattern_data=pattern_data,
                 )
+                user_prompt_str = user_prompt
                 prompt = (
                     f"You are the ATLAS Trader Executive. You have the ability to spawn subagents.\n"
                     f"You MUST spawn a Technical Analyst subagent and a Sentiment Analyst subagent to "
@@ -293,19 +312,19 @@ class ATLASStrategy:
                 sent_task = asyncio.to_thread(
                     self._run_sentiment_analyst, market_data, account_state, assets
                 )
-                tech_report, sent_report = await asyncio.gather(tech_task, sent_task)
+                tech_report_str, sent_report_str = await asyncio.gather(tech_task, sent_task)
 
                 # 2. Bull vs Bear Debate
-                debate_transcript = await asyncio.to_thread(
-                    self._run_bull_bear_debate, tech_report, sent_report, assets
+                debate_str = await asyncio.to_thread(
+                    self._run_bull_bear_debate, tech_report_str, sent_report_str, assets
                 )
 
                 # 3. Trader Consensus
                 raw_response = await asyncio.to_thread(
                     self._run_trader_consensus,
-                    tech_report,
-                    sent_report,
-                    debate_transcript,
+                    tech_report_str,
+                    sent_report_str,
+                    debate_str,
                     account_state,
                     market_data,
                     assets,
@@ -315,7 +334,38 @@ class ATLASStrategy:
             if combined_key:
                 self._response_cache.set(combined_key, raw_response)
 
-            return self._parse_full_response(raw_response, account_state, market_data)
+            parsed_data = self._parse_full_response(raw_response, account_state, market_data)
+            
+            # --- PHASE 2: BRAIN DUMP LOGGING ---
+            try:
+                import os
+                import random
+                
+                has_trade = any(d.get("action", "hold").upper() in ["BUY", "SELL"] for d in parsed_data.get("trade_decisions", []))
+                # "best choice possible": log all trades, but only 1% of pure HOLD evaluations to prevent bloat
+                if has_trade or random.random() < 0.01:
+                    os.makedirs("data/logs", exist_ok=True)
+                    diary_entry = {
+                        "timestamp": datetime.utcnow().isoformat(),
+                        "trigger_asset": ", ".join(assets),
+                        "regime_context": self._regime_context,
+                        "news_context": getattr(self, "_news_context", ""),
+                        "sentiment_context": getattr(self, "_sentiment_context", ""),
+                        "technical_context": pattern_data,
+                        "system_prompt": self.system_prompt,
+                        "user_prompt": user_prompt_str if self.provider == "antigravity" else "See Executive Prompt/Reports",
+                        "technical_report": tech_report_str,
+                        "sentiment_report": sent_report_str,
+                        "debate_transcript": debate_str,
+                        "raw_response": raw_response,
+                        "parsed_decisions": parsed_data.get("trade_decisions", [])
+                    }
+                    with open("data/logs/diary.jsonl", "a") as f:
+                        f.write(json.dumps(diary_entry) + "\n")
+            except Exception as log_err:
+                logging.error(f"Failed to log Brain Dump to diary.jsonl: {log_err}")
+
+            return parsed_data
         except Exception as e:
             logging.error(f"ATLAS full prediction failed: {e}")
             return {"trade_decisions": [], "reasoning": f"Error: {e}"}
@@ -327,7 +377,19 @@ class ATLASStrategy:
             f"Identify any EMAs, crossovers, momentum signals, and FVGs."
         )
 
-        # Fast-path: Technical analysis doesn't need GPT-4 logic, use Groq if available
+        # Fast-path: Use local Ollama for grunt work if enabled
+        if os.getenv("OLLAMA_FAST_PATH", "false").lower() == "true":
+            try:
+                # Temporarily override model to use a fast local model if specified
+                original_model = self._model
+                self._model = os.getenv("OLLAMA_FAST_MODEL", "qwen")
+                result = self._call_ollama(f"Role: Technical Analyst.\n\n{prompt}")
+                self._model = original_model
+                return result
+            except Exception as e:
+                logging.warning(f"Ollama fast-path failed, falling back to main provider: {e}")
+
+        # Groq fast-path
         if os.getenv("GROQ_API_KEY"):
             try:
                 return self._call_groq(f"Role: Technical Analyst.\n\n{prompt}")
@@ -352,6 +414,17 @@ class ATLASStrategy:
             f"Current Account State (PNL/Positions): {json.dumps(account_state)}\n"
             f"Assess the psychological and narrative drivers for these assets."
         )
+
+        if os.getenv("OLLAMA_FAST_PATH", "false").lower() == "true":
+            try:
+                original_model = self._model
+                self._model = os.getenv("OLLAMA_FAST_MODEL", "qwen")
+                result = self._call_ollama(f"Role: Sentiment Analyst.\n\n{prompt}")
+                self._model = original_model
+                return result
+            except Exception as e:
+                logging.warning(f"Ollama sentiment fast-path failed: {e}")
+
         return self._call_llm(f"Role: Sentiment Analyst.\n\n{prompt}")
 
     def _run_bull_bear_debate(
@@ -409,6 +482,40 @@ class ATLASStrategy:
             return self._call_groq(user_prompt)
         elif self.provider == "antigravity":
             return self._call_antigravity(user_prompt)
+        elif self.provider == "ollama":
+            return self._call_ollama(user_prompt)
+
+    def _call_ollama(self, user_prompt: str) -> str:
+        import requests
+        host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+        
+        full_prompt = (
+            f"{self.system_prompt}\n\n"
+            f"IMPORTANT: You MUST respond with ONLY a valid JSON object. "
+            f"No markdown, no explanation, no code fences. Pure JSON only.\n\n"
+            f"{user_prompt}"
+        )
+        
+        try:
+            resp = requests.post(
+                f"{host}/api/generate",
+                json={
+                    "model": self._model,
+                    "prompt": full_prompt,
+                    "stream": False,
+                    "format": "json",
+                    "options": {
+                        "temperature": 0.3
+                    }
+                },
+                timeout=120
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return data.get("response", "")
+        except Exception as e:
+            logging.error(f"Ollama call failed: {e}")
+            raise
 
     def _call_openai(self, user_prompt: str) -> str:
         from openai import OpenAI

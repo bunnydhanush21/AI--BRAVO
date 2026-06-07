@@ -1,8 +1,10 @@
 import time
 from datetime import datetime
 import logging
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Optional
 import numpy as np
+
+from ai.risk_overlay import RiskOverlay
 
 log = logging.getLogger("PreTradeValidator")
 
@@ -26,6 +28,10 @@ class PreTradeValidator:
         
         # State
         self._last_trade: Dict[str, float] = {}
+        
+        # Phase 3.5: Bridgewater-style Risk Overlay
+        self._risk_overlay = RiskOverlay()
+        self._last_overlay_verdict: Optional[Dict] = None
         
     def record_execution(self, asset: str):
         self._last_trade[asset] = time.time()
@@ -80,6 +86,28 @@ class PreTradeValidator:
         if atr > self.max_atr_limit:
             return False, f"Extreme Volatility: ATR {atr:.4f} > limit {self.max_atr_limit:.4f}"
             
+        # 7.5 Phase 3.5: Bridgewater-style Risk Overlay (tighten-only)
+        try:
+            overlay_verdict = self._risk_overlay.evaluate(
+                proposed_trade=decision,
+                open_positions=context.get("open_positions", []),
+                historical_prices=context.get("historical_prices", {}),
+                account_balance=context.get("account_balance", 0),
+            )
+            self._last_overlay_verdict = overlay_verdict.to_dict()
+            
+            if overlay_verdict.action == "VETO":
+                return False, f"Risk Overlay VETO: {'; '.join(overlay_verdict.reasons)}"
+            elif overlay_verdict.action == "SHRINK":
+                # Shrink allocation (never grow)
+                current_alloc = decision.get("allocation_pct", 0.1)
+                new_alloc = min(current_alloc, overlay_verdict.adjusted_allocation_pct)
+                decision["allocation_pct"] = new_alloc
+                decision["rationale"] = decision.get("rationale", "") + \
+                    f" | RiskOverlay shrunk allocation to {new_alloc:.3f}"
+        except Exception as exc:
+            log.warning("Risk Overlay evaluation failed: %s (proceeding without overlay)", exc)
+            
         # 8. Portfolio Correlation Guard
         # If correlation > 0.8 with any open position, reject.
         historical_prices = context.get("historical_prices", {})
@@ -121,3 +149,7 @@ class PreTradeValidator:
         decision["allocation_pct"] = alloc
             
         return True, "Passed all validations"
+
+    def get_last_overlay_verdict(self) -> Optional[Dict]:
+        """Return the last Risk Overlay verdict for UI display."""
+        return self._last_overlay_verdict

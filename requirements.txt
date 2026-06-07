@@ -4,47 +4,48 @@
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 # ── Web Framework (Backend API) ──
-fastapi>=0.115.0,<1.0
-uvicorn[standard]>=0.30.0,<1.0
-pydantic>=2.0,<3.0
-pydantic-settings>=2.3.0,<3.0
+fastapi==0.115.0
+uvicorn[standard]==0.30.0
+pydantic==2.9.2
+pydantic-settings==2.3.0
 
 # ── Exchange Connectivity ──
-hyperliquid-python-sdk>=0.4.0
+hyperliquid-python-sdk==0.4.0
+ctrader-open-api==0.9.2
 # MetaTrader5  # Windows only — requires specialized setup on Mac/Linux
 
 # ── AI / LLM Providers ──
-openai>=1.30.0,<2.0
-anthropic>=0.40.0,<1.0
-google-genai>=1.0.0
+openai==1.30.0
+anthropic==0.40.0
+google-genai==1.0.0
 
 # ── Configuration ──
-python-dotenv>=1.0.0,<2.0
+python-dotenv==1.0.1
 
 # ── HTTP / Networking ──
-aiohttp>=3.9.0,<4.0
-requests>=2.31.0,<3.0
+aiohttp==3.10.5
+requests==2.32.3
 
 # ── Data Processing ──
-pandas>=2.2.0,<3.0
-numpy>=1.26.0,<3.0
-scikit-learn>=1.5.0,<2.0
-joblib>=1.4.0,<2.0
+pandas==2.2.2
+numpy==1.26.4
+scikit-learn==1.5.1
+joblib==1.4.2
 
 # ── Blockchain (Perps Mode) ──
-eth-account>=0.12.0,<1.0
-websocket-client>=1.7.0,<2.0
+# eth-account==0.12.0
+websocket-client==1.7.0
 
 # ── Performance ──
-numba>=0.60.0,<1.0
+numba==0.60.0
 
 # ── MCP Server ──
-fastmcp>=2.0.0
+# fastmcp==2.0.0
 
 # ── Telegram Intelligence ──
-telethon>=1.36.0,<2.0
+telethon==1.36.0
 
 # ── Testing & Linting ──
-pytest>=8.0.0,<9.0
-pytest-asyncio>=0.23.0,<1.0
-ruff>=0.5.0
+pytest==8.2.2
+pytest-asyncio==0.23.7
+ruff==0.5.0

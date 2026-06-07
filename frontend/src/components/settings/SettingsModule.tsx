@@ -10,8 +10,11 @@ export function SettingsModule() {
 
   // Group keys logically
   const keyGroups = {
-    'LLM Providers': ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GOOGLE_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'APIFREELLM_API_KEY'],
-    'MT5 Account': ['MT5_LOGIN', 'MT5_PASSWORD', 'MT5_SERVER'],
+    'LLM: Executive Mastermind': ['GOOGLE_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY'],
+    'LLM: Local Analysts (Ollama)': ['OLLAMA_FAST_PATH', 'OLLAMA_FAST_MODEL', 'OLLAMA_HOST'],
+    'cTrader Engine': ['CTRADER_CLIENT_ID', 'CTRADER_CLIENT_SECRET', 'CTRADER_ACCESS_TOKEN', 'CTRADER_ACCOUNT_ID'],
+    'Telegram Signals': ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH'],
+    'Bybit Crypto Core': ['BYBIT_API_KEY', 'BYBIT_API_SECRET', 'BYBIT_TESTNET'],
     'Other': ['NEWS_API_KEY']
   };
 
@@ -98,18 +101,18 @@ export function SettingsModule() {
 
       <div className="grid gap-6">
         {Object.entries(keyGroups).map(([groupName, groupKeys]) => (
-          <div key={groupName} className="bg-[#0f1929] border border-card-border rounded-xl p-6 shadow-sm">
-            <h2 className="text-lg font-semibold mb-4 text-white/90 border-b border-card-border pb-2">{groupName}</h2>
+          <div key={groupName} className="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-2xl p-6 shadow-xl">
+            <h2 className="text-lg font-bold mb-4 text-cyan-400 border-b border-white/10 pb-2 tracking-widest uppercase">{groupName}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {groupKeys.map(k => (
                 <div key={k} className="flex flex-col gap-1.5">
-                  <label className="text-xs font-medium text-muted uppercase tracking-wider">{k.replace(/_/g, ' ')}</label>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">{k.replace(/_/g, ' ')}</label>
                   <input
                     type="text"
                     value={keys[k] || ''}
                     onChange={(e) => handleChange(k, e.target.value)}
                     placeholder={keys[k] === '' ? 'Not set' : ''}
-                    className="bg-[#1a2332] border border-card-border rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-all font-mono placeholder-muted/50"
+                    className="bg-slate-800/50 backdrop-blur-sm border border-white/5 rounded-lg px-4 py-3 text-sm text-white focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/50 transition-all font-mono placeholder-slate-600 shadow-inner"
                   />
                 </div>
               ))}

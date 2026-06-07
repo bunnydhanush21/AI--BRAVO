@@ -13,7 +13,8 @@ class TelegramDB:
         self._init_db()
 
     def _init_db(self):
-        with sqlite3.connect(self.db_path) as conn:
+        with sqlite3.connect(self.db_path, timeout=10) as conn:
+            conn.execute('PRAGMA journal_mode=WAL;')
             cursor = conn.cursor()
             
             # Messages Table

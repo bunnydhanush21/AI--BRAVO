@@ -14,7 +14,7 @@ class BravoConfig(BaseSettings):
     """Strongly-typed configuration for the AI Bravo trading engine."""
 
     # ── Trading Mode ──
-    mode: Literal["perps", "mt5"] = Field("perps", alias="BRAVO_MODE")
+    mode: Literal["perps", "ctrader"] = Field("perps", alias="BRAVO_MODE")
 
     # ── Perps Mode ──
     private_key: Optional[str] = Field(None, alias="BRAVO_PRIVATE_KEY")
@@ -22,12 +22,16 @@ class BravoConfig(BaseSettings):
     network: str = Field("mainnet", alias="BRAVO_NETWORK")
     vault_address: Optional[str] = Field(None, alias="BRAVO_VAULT_ADDRESS")
 
-    # ── MT5 Mode ──
-    mt5_login: Optional[str] = Field(None, alias="MT5_LOGIN")
-    mt5_password: Optional[str] = Field(None, alias="MT5_PASSWORD")
-    mt5_server: Optional[str] = Field(None, alias="MT5_SERVER")
-    mt5_path: Optional[str] = Field(None, alias="MT5_PATH")
-    mt5_prop_firm: Optional[str] = Field(None, alias="MT5_PROP_FIRM")
+    # ── cTrader Mode ──
+    ctrader_client_id: Optional[str] = Field(None, alias="CTRADER_CLIENT_ID")
+    ctrader_client_secret: Optional[str] = Field(None, alias="CTRADER_CLIENT_SECRET")
+    ctrader_access_token: Optional[str] = Field(None, alias="CTRADER_ACCESS_TOKEN")
+    ctrader_account_id: Optional[str] = Field(None, alias="CTRADER_ACCOUNT_ID")
+    
+    # ── Bybit Mode ──
+    bybit_api_key: Optional[str] = Field(None, alias="BYBIT_API_KEY")
+    bybit_api_secret: Optional[str] = Field(None, alias="BYBIT_API_SECRET")
+    bybit_testnet: bool = Field(True, alias="BYBIT_TESTNET")
 
     # ── Trading ──
     assets: str = Field("BTC", alias="BRAVO_ASSETS")
@@ -79,11 +83,13 @@ class BravoConfig(BaseSettings):
             "mnemonic": self.mnemonic,
             "network": self.network,
             "vault_address": self.vault_address,
-            "mt5_login": self.mt5_login,
-            "mt5_password": self.mt5_password,
-            "mt5_server": self.mt5_server,
-            "mt5_path": self.mt5_path,
-            "mt5_prop_firm": self.mt5_prop_firm,
+            "ctrader_client_id": self.ctrader_client_id,
+            "ctrader_client_secret": self.ctrader_client_secret,
+            "ctrader_access_token": self.ctrader_access_token,
+            "ctrader_account_id": self.ctrader_account_id,
+            "bybit_api_key": self.bybit_api_key,
+            "bybit_api_secret": self.bybit_api_secret,
+            "bybit_testnet": self.bybit_testnet,
             "mode": self.mode,
             "assets": self.assets,
             "interval": self.interval,

@@ -34,13 +34,10 @@ export function SignalVerificationGrid() {
   };
 
   return (
-    <div className="space-y-4">
-      <h3 className="text-lg font-bold text-slate-200">AI-Verified Trade Signals</h3>
-      
-      <div className="overflow-x-auto bg-card rounded-xl border border-card-border shadow-xl">
-        <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-slate-900/50 text-slate-400 text-xs uppercase tracking-wider">
-            <tr>
+    <div className="w-full h-full bg-transparent overflow-auto">
+      <table className="w-full text-left text-[10px] whitespace-nowrap font-mono">
+        <thead className="bg-[#111] text-[#777] uppercase tracking-widest sticky top-0">
+          <tr>
               <th className="p-4">Time</th>
               <th className="p-4">Group</th>
               <th className="p-4">Action</th>
@@ -51,50 +48,42 @@ export function SignalVerificationGrid() {
               <th className="p-4 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-card-border">
+          <tbody className="divide-y divide-[#222]">
             {signals.map((sig) => (
-              <tr key={sig.id} className="hover:bg-slate-700/30 transition-colors group">
-                <td className="p-4 text-slate-400">{new Date(sig.timestamp).toLocaleTimeString()}</td>
-                <td className="p-4 text-slate-300 font-medium truncate max-w-[150px]">{sig.chat_name}</td>
-                <td className="p-4">
-                  <span className={`px-2 py-1 rounded text-xs font-bold ${sig.action === 'BUY' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+              <tr key={sig.id} className="hover:bg-[#1a1a1a] group">
+                <td className="p-2 text-[#888]">{new Date(sig.timestamp).toLocaleTimeString()}</td>
+                <td className="p-2 text-[#ccc] truncate max-w-[100px]">{sig.chat_name}</td>
+                <td className="p-2">
+                  <span className={`px-1 rounded font-bold ${sig.action === 'BUY' ? 'text-green-500' : 'text-red-500'}`}>
                     {sig.action}
                   </span>
                 </td>
-                <td className="p-4 font-bold text-slate-200">{sig.asset}</td>
-                <td className="p-4 font-mono text-slate-400 text-xs">
-                  E: {sig.entry_price || 'MKT'} <br/>
-                  S: {sig.sl || '-'} <br/>
-                  T: {sig.tp || '-'}
+                <td className="p-2 font-bold text-white">{sig.asset}</td>
+                <td className="p-2 text-[#888]">
+                  E: {sig.entry_price || 'MKT'} S: {sig.sl || '-'} T: {sig.tp || '-'}
                 </td>
-                <td className="p-4">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-16 h-2 bg-slate-700 rounded-full overflow-hidden">
-                      <div 
-                        className={`h-full ${sig.confidence_score > 70 ? 'bg-green-500' : sig.confidence_score > 40 ? 'bg-yellow-500' : 'bg-red-500'}`} 
-                        style={{ width: `${sig.confidence_score}%` }}
-                      ></div>
-                    </div>
-                    <span className="text-xs font-bold">{sig.confidence_score}%</span>
-                  </div>
+                <td className="p-2">
+                  <span className={`${sig.confidence_score > 70 ? 'text-green-500' : sig.confidence_score > 40 ? 'text-yellow-500' : 'text-red-500'}`}>
+                    {sig.confidence_score}%
+                  </span>
                 </td>
-                <td className="p-4">
-                  <span className={`text-xs px-2 py-1 rounded border ${
-                    sig.status === 'APPROVED' ? 'border-green-500/30 text-green-400 bg-green-500/10' :
-                    sig.status === 'REJECTED' ? 'border-red-500/30 text-red-400 bg-red-500/10' :
-                    sig.status === 'QUEUED_FOR_EXECUTION' ? 'border-blue-500/30 text-blue-400 bg-blue-500/10' :
-                    'border-yellow-500/30 text-yellow-400 bg-yellow-500/10'
+                <td className="p-2">
+                  <span className={`${
+                    sig.status === 'APPROVED' ? 'text-green-500' :
+                    sig.status === 'REJECTED' ? 'text-red-500' :
+                    sig.status === 'QUEUED_FOR_EXECUTION' ? 'text-blue-500' :
+                    'text-yellow-500'
                   }`}>
                     {sig.status.replace(/_/g, ' ')}
                   </span>
                 </td>
-                <td className="p-4 text-right">
+                <td className="p-2 text-right">
                   {sig.status === 'APPROVED' && (
                     <button 
                       onClick={() => queueExecution(sig.id)}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded text-xs font-medium shadow"
+                      className="opacity-0 group-hover:opacity-100 bg-[#333] hover:bg-[#444] text-white px-2 py-1 rounded-sm text-[9px] uppercase font-bold"
                     >
-                      Queue Exec
+                      EXECUTE
                     </button>
                   )}
                 </td>
@@ -102,12 +91,11 @@ export function SignalVerificationGrid() {
             ))}
             {signals.length === 0 && (
               <tr>
-                <td colSpan={8} className="p-8 text-center text-slate-500">No trading signals extracted yet.</td>
+                <td colSpan={8} className="p-4 text-center text-[#555]">NO SIGNALS</td>
               </tr>
             )}
           </tbody>
         </table>
-      </div>
     </div>
   );
 }

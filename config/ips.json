@@ -1,0 +1,54 @@
+{
+  "version": "1.0",
+  "last_updated": "2026-05-30",
+  "account_type": "own_capital",
+  "total_risk_budget_pct": 5.0,
+
+  "asset_class_limits": {
+    "forex": {
+      "max_allocation_pct": 40.0,
+      "max_concurrent_positions": 3,
+      "core_split_pct": 70.0,
+      "instruments": ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD"]
+    },
+    "metals": {
+      "max_allocation_pct": 30.0,
+      "max_concurrent_positions": 2,
+      "core_split_pct": 80.0,
+      "instruments": ["XAUUSD", "XAGUSD"]
+    },
+    "indices": {
+      "max_allocation_pct": 25.0,
+      "max_concurrent_positions": 2,
+      "core_split_pct": 60.0,
+      "instruments": ["US30", "SPX500", "NDX100", "GER30"]
+    },
+    "crypto": {
+      "max_allocation_pct": 30.0,
+      "max_concurrent_positions": 3,
+      "core_split_pct": 60.0,
+      "instruments": ["BTCUSDT", "ETHUSDT"]
+    }
+  },
+
+  "risk_parameters": {
+    "max_risk_per_trade_pct": 1.0,
+    "max_daily_loss_pct": 3.0,
+    "max_total_drawdown_pct": 5.0,
+    "min_risk_reward_ratio": 1.5,
+    "max_correlation_across_positions": 0.75
+  },
+
+  "benchmark": {
+    "type": "buy_and_hold",
+    "instrument": "BTCUSDT",
+    "description": "Simple BTC buy & hold as performance benchmark"
+  },
+
+  "learning_bounds": {
+    "confidence_threshold_range": [45, 75],
+    "sl_pct_range": [0.005, 0.05],
+    "tp_pct_range": [0.01, 0.10],
+    "max_allocation_adjustment_pct": 5.0
+  }
+}

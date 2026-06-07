@@ -5,6 +5,11 @@ import { RecentTrades } from './RecentTrades';
 import { FastExecutionPanel } from '@/components/markets/FastExecutionPanel';
 import { Card } from '@/components/ui/Card';
 import { useBackend } from '@/lib/BackendContext';
+import AgentVisualizer from './AgentVisualizer';
+
+import { LivePositionsPanel } from './LivePositionsPanel';
+import { AIInsightsOverlay } from './AIInsightsOverlay';
+import GrowthPanel from './GrowthPanel';
 
 const ALL_MARKETS = [
   'EUR/USD', 'GBP/USD', 'USD/JPY', 'AUD/USD', 'USD/CAD', 'GBP/JPY',
@@ -38,8 +43,12 @@ export function DashboardModule() {
         </div>
       </div>
 
-      <MetricsGrid />
-
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <GrowthPanel />
+        <div className="col-span-1 md:col-span-3">
+            <MetricsGrid />
+        </div>
+      </div>
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-[#1a2840] border border-card-border rounded-xl p-3 flex flex-col justify-center">
           <div className="text-[10px] text-muted font-bold tracking-wider mb-1">EQUITY MONITOR</div>
@@ -62,7 +71,19 @@ export function DashboardModule() {
         </div>
       </div>
 
-      <FastExecutionPanel />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[350px]">
+        <div className="col-span-1 lg:col-span-5 h-full">
+          <LivePositionsPanel />
+        </div>
+        <div className="col-span-1 lg:col-span-7 h-full">
+          <AIInsightsOverlay />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <AgentVisualizer aiIntelligence={ai} />
+        <FastExecutionPanel />
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <TopMovers />

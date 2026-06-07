@@ -28,34 +28,33 @@ export function LiveMessageFeed() {
   }, []);
 
   return (
-    <div className="space-y-4">
-      <h3 className="text-lg font-bold text-slate-200">Live Telegram Firehose</h3>
-      <div className="bg-card rounded-xl border border-card-border overflow-hidden shadow-xl">
+    <div className="w-full h-full bg-transparent overflow-auto font-mono text-[10px]">
+      <div className="flex flex-col">
         {loading ? (
           <div className="p-8 text-center text-slate-400">Intercepting signals...</div>
         ) : (
-          <ul className="divide-y divide-card-border">
+          <ul className="divide-y divide-[#222]">
             {messages.map((msg, i) => (
-              <li key={i} className="p-4 hover:bg-slate-700/30 transition-colors">
-                <div className="flex justify-between items-start mb-2">
+              <li key={i} className="px-2 py-1 hover:bg-[#1a1a1a]">
+                <div className="flex justify-between items-start mb-0.5">
                   <div className="flex items-center space-x-2">
-                    <span className="font-semibold text-blue-400">{msg.chat_name || `Chat ${msg.chat_id}`}</span>
-                    <span className="text-xs text-slate-500 bg-slate-900 px-2 py-0.5 rounded-full">{msg.sender_name}</span>
+                    <span className="font-bold text-[#06b6d4]">{msg.chat_name || `Chat ${msg.chat_id}`}</span>
+                    <span className="text-[#888] bg-[#222] px-1 rounded-sm">{msg.sender_name}</span>
                   </div>
-                  <span className="text-xs text-slate-500">{new Date(msg.timestamp).toLocaleTimeString()}</span>
+                  <span className="text-[#666]">{new Date(msg.timestamp).toLocaleTimeString()}</span>
                 </div>
-                <p className="text-slate-300 whitespace-pre-wrap text-sm">{msg.content}</p>
+                <p className="text-[#ccc] whitespace-pre-wrap">{msg.content}</p>
                 {msg.symbols_mentioned && JSON.parse(msg.symbols_mentioned).length > 0 && (
-                  <div className="mt-2 flex gap-2">
+                  <div className="mt-1 flex gap-1">
                     {JSON.parse(msg.symbols_mentioned).map((sym: string, idx: number) => (
-                      <span key={idx} className="text-xs font-mono bg-indigo-900/50 text-indigo-300 px-2 py-0.5 rounded border border-indigo-700/50">{sym}</span>
+                      <span key={idx} className="bg-[#333] text-white px-1 rounded-sm">{sym}</span>
                     ))}
                   </div>
                 )}
               </li>
             ))}
             {messages.length === 0 && (
-              <li className="p-8 text-center text-slate-500">No messages in database. Make sure Telethon listener is running.</li>
+              <li className="p-2 text-center text-[#555]">NO MESSAGES</li>
             )}
           </ul>
         )}
