@@ -117,6 +117,7 @@ class ATLASStrategy:
         macro_context: str = None,
         microstructure_context: str = None,
         expert_weights: Dict[str, float] = None,
+        telegram_context: str = None,
     ):
         """Update the live intelligence context. Called by the engine each cycle."""
         changed = False
@@ -141,6 +142,9 @@ class ATLASStrategy:
         if microstructure_context is not None:
             self._microstructure_context = microstructure_context
             changed = True
+        if telegram_context is not None:
+            self._telegram_context = telegram_context
+            changed = True
         if changed:
             # Rebuild system prompt with latest regime + self-improvement params
             self.system_prompt = build_trading_system_prompt(
@@ -156,13 +160,10 @@ class ATLASStrategy:
                 self.system_prompt += f"\n\n[MACRO CALENDAR]\n{self._macro_context}"
             if hasattr(self, "_ea_consensus") and self._ea_consensus:
                 self.system_prompt += f"\n\n[EA CONSENSUS]\n{self._ea_consensus}"
-            if (
-                hasattr(self, "_microstructure_context")
-                and self._microstructure_context
-            ):
-                self.system_prompt += (
-                    f"\n\n[MARKET MICROSTRUCTURE]\n{self._microstructure_context}"
-                )
+            if hasattr(self, "_microstructure_context") and self._microstructure_context:
+                self.system_prompt += f"\n\n[MARKET MICROSTRUCTURE]\n{self._microstructure_context}"
+            if hasattr(self, "_telegram_context") and self._telegram_context:
+                self.system_prompt += f"\n\n[TELEGRAM INTELLIGENCE (EXTERNAL SIGNALS)]\n{self._telegram_context}"
             if hasattr(self, "_ns_context") and self._ns_context:
                 self.system_prompt += f"\n\n{self._ns_context}"
             if hasattr(self, "_skill_context") and self._skill_context:

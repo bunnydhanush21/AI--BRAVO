@@ -302,8 +302,7 @@ class EventEngine:
         tasks = [
             asyncio.create_task(self._data_ingestion_worker()),
             asyncio.create_task(self._intelligence_worker()),
-            asyncio.create_task(self._execution_worker()),
-            asyncio.create_task(self._telegram_worker())
+            asyncio.create_task(self._execution_worker())
         ]
 
         try:
@@ -455,6 +454,7 @@ class EventEngine:
                         macro_context=self._macro_context or None,
                         microstructure_context=self._microstructure_context or None,
                         expert_weights=expert_weights,
+                        telegram_context=self._build_telegram_context(),
                     )
 
                     if self.north_star:
@@ -551,16 +551,7 @@ class EventEngine:
             except Exception as exc:
                 logger.error("Execution worker error: %s", exc)
 
-    async def _telegram_worker(self):
-        """Processes Telegram signals independently every 5 seconds."""
-        while self.running:
-            await asyncio.sleep(5)
-            if self.use_broker and self.active_brains.get("telegram"):
-                try:
-                    state = await self.exchange.get_user_state()
-                    await self._process_telegram_signals(state["balance"])
-                except Exception as exc:
-                    logger.error("Telegram worker error: %s", exc)
+
 
     async def _run_cycle(self):
         t0_data = time.perf_counter_ns()
@@ -984,106 +975,28 @@ class EventEngine:
             except Exception as e:
                 logger.error(f"Error in self-improvement loop: {e}")
 
-    async def _process_telegram_signals(self, balance: float):
+    def _build_telegram_context(self) -> str:
         import sqlite3
-
         DB_PATH = "data/db/telegram_intel.db"
-
-        def _fetch_queued():
+        try:
             with sqlite3.connect(DB_PATH, timeout=10) as conn:
-                conn.execute('PRAGMA journal_mode=WAL;')
                 conn.row_factory = sqlite3.Row
                 cursor = conn.cursor()
-                cursor.execute("SELECT * FROM signals WHERE status = 'QUEUED_FOR_EXECUTION'")
-                return [dict(row) for row in cursor.fetchall()]
-
-        def _update_status(sig_id, new_status):
-            with sqlite3.connect(DB_PATH, timeout=10) as conn:
-                conn.execute('PRAGMA journal_mode=WAL;')
-                cursor = conn.cursor()
-                cursor.execute("UPDATE signals SET status = ? WHERE id = ?", (new_status, sig_id))
-                conn.commit()
-
-        try:
-            loop = asyncio.get_running_loop()
-            signals = await loop.run_in_executor(None, _fetch_queued)
-
+                cursor.execute("SELECT * FROM signals WHERE status = 'PENDING_REVIEW' OR status = 'QUEUED_FOR_EXECUTION' ORDER BY timestamp DESC LIMIT 5")
+                signals = [dict(row) for row in cursor.fetchall()]
+                
             if not signals:
-                return
-
+                return ""
+                
+            ctx = "RECENT VIP TELEGRAM SIGNALS:\n"
             for sig in signals:
-                asset = sig['asset']
-                action = sig['action'].upper()
-                signal_type = sig.get('signal_type', 'ENTRY')
-
-                # Fetch live price
-                price = await self.exchange.get_current_price(asset)
-                if not price:
-                    continue
-
-                status = 'FAILED'
-
-                if signal_type == 'ENTRY':
-                    sl = sig.get('sl')
-                    tps = [sig.get('tp'), sig.get('tp2'), sig.get('tp3')]
-                    valid_tps = [tp for tp in tps if tp is not None and tp > 0]
-
-                    if sl and sl > 0 and len(valid_tps) > 0:
-                        sl_dist = abs(price - sl)
-                        # Proper pip calculation
-                        if price < 50:
-                            pip_size = 0.01 if "JPY" in asset else 0.0001
-                            sl_pips = sl_dist / pip_size
-                        else:
-                            sl_pips = sl_dist
-
-                        # 1% Strict Risk Enforcement
-                        if self.position_sizer:
-                            total_lot = self.position_sizer.calculate_lot_size(balance, sl_pips, fallback_risk_pct=0.01)
-                        else:
-                            total_lot = self.exchange.calculate_lot_size(asset, sl_pips, risk_pct=0.01)
-
-                        lot_per_tp = max(0.01, round(total_lot / len(valid_tps), 2))
-
-                        logger.info(
-                            "Telegram Engine executing %s %s with total %.2f lots across %d TPs",
-                            action, asset, total_lot, len(valid_tps)
-                        )
-
-                        all_success = True
-                        for tp_price in valid_tps:
-                            try:
-                                if action == 'BUY':
-                                    order = await self.exchange.place_buy_order(asset, lot_per_tp, sl=sl, tp=tp_price)
-                                else:
-                                    order = await self.exchange.place_sell_order(asset, lot_per_tp, sl=sl, tp=tp_price)
-                                if order.get("status") != "ok":
-                                    all_success = False
-                            except Exception as exc:
-                                logger.error("Telegram order failed for %s %s: %s", action, asset, exc)
-                                all_success = False
-
-                        if all_success:
-                            status = 'EXECUTED'
-                            self.risk_mgr.register_trade(asset, total_lot)
-
-                elif signal_type == 'MODIFY_SL':
-                    ticket = sig.get('ticket')
-                    new_sl = sig.get('sl')
-                    if ticket and new_sl:
-                        res = await self.exchange.modify_position(ticket, sl=new_sl)
-                        if res.get('status') == 'ok':
-                            status = 'EXECUTED'
-
-                elif signal_type == 'CLOSE_PARTIAL':
-                    ticket = sig.get('ticket')
-                    status = 'EXECUTED'
-
-                # Update DB Status (non-blocking)
-                await loop.run_in_executor(None, _update_status, sig['id'], status)
-
+                ctx += f"- {sig['signal_type']} {sig['action']} {sig['asset']} @ {sig.get('entry_price', 'Market')} | SL: {sig.get('sl')} | TP: {sig.get('tp')} | TQI Score: {sig.get('ai_rating', 'Unknown')}\n"
+            return ctx
         except Exception as e:
-            logger.error("Error processing Telegram signals: %s", e)
+            logger.error(f"Failed to build telegram context: {e}")
+            return ""
+
+
 
     async def _qis_analysis_task(self):
         if not self.quant_intelligence:
