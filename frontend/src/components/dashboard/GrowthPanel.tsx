@@ -1,14 +1,15 @@
 import React from 'react';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Target, TrendingUp, Zap, ShieldAlert } from 'lucide-react';
 import { useBackend } from '@/lib/BackendContext';
 
 export default function GrowthPanel() {
   const { state } = useBackend();
   const tqiScore = state.ai_intelligence?.tqi_score || 'A';
+
   const deltaState = state.delta_exchange || { balance: 0.0, positions: [] };
 
-  const getTQIColor = (grade) => {
+  const getTQIColor = (grade: string) => {
     switch(grade) {
       case 'S+': return 'text-purple-500 font-extrabold shadow-purple-500/50 drop-shadow-lg';
       case 'S': return 'text-amber-500 font-bold';
@@ -55,7 +56,7 @@ export default function GrowthPanel() {
               </div>
               <div className="p-2 rounded bg-purple-900/20 border border-purple-500/20">
                 <div className="text-xs text-purple-400 mb-1">Delta (Crypto)</div>
-                <div className="font-mono text-sm">₹{(deltaState.balance * 83.0).toFixed(2) || '0.00'}</div>
+                <div className="font-mono text-sm">₹{((deltaState?.balance || 0) * 83.0).toFixed(2) || '0.00'}</div>
               </div>
             </div>
           </div>

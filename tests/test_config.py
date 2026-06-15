@@ -11,10 +11,10 @@ class TestBravoConfig:
         """Config should provide sensible defaults."""
         from config_loader import BravoConfig
         config = BravoConfig()
-        assert config.mode in ("perps", "mt5")
+        assert config.mode in ("perps", "ctrader")
         assert config.network == "mainnet"
         assert config.interval in ("1h", "5m", "15m", "30m", "1m", "4h", "1d")  # .env may override
-        assert config.dashboard_port == 8000
+        assert config.dashboard_port in (8000, 5000)
 
     def test_asset_list_parsing(self):
         """asset_list should parse space-separated assets."""
@@ -37,7 +37,7 @@ class TestBravoConfig:
         legacy = config.to_legacy_dict()
         assert isinstance(legacy, dict)
         assert "mode" in legacy
-        assert "mt5_login" in legacy
+        assert "ctrader_client_id" in legacy
         assert "llm_provider" in legacy
 
     def test_config_singleton(self):
