@@ -29,8 +29,14 @@ export interface BackendState {
     omni?: any;
     reasoning_context?: any;
     sniper_data?: any;
+    tqi_score?: string;
   };
   news_events?: any[];
+  balance_usd?: number;
+  delta_exchange?: {
+    balance: number;
+    positions: any[];
+  };
 }
 
 const defaultState: BackendState = {
